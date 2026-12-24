@@ -314,12 +314,13 @@ impl ToolbarLayout {
         let as_pressed = HotkeyModifiers::from(modifiers);
         let as_ctrl = HotkeyModifiers::cmd_as_ctrl_on(modifiers, macos);
         let pad = code_is_numpad(code);
+        let key = latin_key(key, code);
         self.items
             .iter()
             .find(|i| {
                 i.hotkeys().into_iter().any(|h| {
-                    hotkey_matches_with(h, key, as_pressed, pad)
-                        || (as_ctrl != as_pressed && hotkey_matches_with(h, key, as_ctrl, pad))
+                    hotkey_matches_with(h, &key, as_pressed, pad)
+                        || (as_ctrl != as_pressed && hotkey_matches_with(h, &key, as_ctrl, pad))
                 })
             })
     }
@@ -327,6 +328,21 @@ impl ToolbarLayout {
     pub fn to_options(&self) -> Vec<ToolbarItemOptions> {
         self.items.iter().map(LayoutItem::to_options).collect()
     }
+}
+
+/// `key`, or the letter or digit printed on the physical key `code` when the layout in use types something else there
+/// (Arabic, Cyrillic, Greek), so shortcuts keep working as they do with Windows' virtual keys. Latin layouts keep
+/// their own letters.
+fn latin_key<'a>(key: &'a str, code: &str) -> std::borrow::Cow<'a, str> {
+    if !key.is_ascii() || key == "Unidentified" {
+        if let Some(letter) = code.strip_prefix("Key") {
+            return letter.to_ascii_lowercase().into();
+        }
+        if let Some(digit) = code.strip_prefix("Digit") {
+            return digit.to_owned().into();
+        }
+    }
+    key.into()
 }
 
 fn code_is_numpad(code: &str) -> Option<bool> {

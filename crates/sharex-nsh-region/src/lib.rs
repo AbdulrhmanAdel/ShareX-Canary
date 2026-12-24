@@ -2025,7 +2025,7 @@ pub fn region_overlay_window_with_options(
                                     // The toolbar's shortcuts, as set in its customization.
                                     if !opts.select_only && popup.get_untracked().is_none() {
                                         let item = layout_sig.with_untracked(|l| {
-                                            l.item_for_nsh_key(&e.key, "", &e.modifiers).map(|i| i.kind)
+                                            l.item_for_nsh_key(&e.key, &e.code, &e.modifiers).map(|i| i.kind)
                                         });
                                         if let Some(kind) = item {
                                             run_toolbar_item(kind);
@@ -2540,12 +2540,17 @@ mod tests {
     #[test]
     fn tool_shortcuts_are_found_in_the_region_toolbar() {
         let layout = region_toolbar_layout(&[], true);
-        let tool = |key: &str| layout.item_for_nsh_key(key, "", &Default::default()).and_then(|i| match i.kind {
+        let tool = |key: &str, code: &str| layout.item_for_nsh_key(key, code, &Default::default()).and_then(|i| match i.kind {
             ItemKind::Builtin(item) => item.tool(),
             ItemKind::Host(_) => None,
         });
-        assert_eq!(tool("r"), Some(EditorTool::Rectangle));
-        assert_eq!(tool("b"), Some(EditorTool::Blur));
+        assert_eq!(tool("r", "KeyR"), Some(EditorTool::Rectangle));
+        assert_eq!(tool("b", "KeyB"), Some(EditorTool::Blur));
+        // The Arabic layout types other characters on those keys, two at once on B.
+        assert_eq!(tool("\u{642}", "KeyR"), Some(EditorTool::Rectangle));
+        assert_eq!(tool("\u{644}\u{627}", "KeyB"), Some(EditorTool::Blur));
+        // A Latin layout's own letter wins over the key's place.
+        assert_eq!(tool("r", "KeyB"), Some(EditorTool::Rectangle));
     }
 
     #[test]

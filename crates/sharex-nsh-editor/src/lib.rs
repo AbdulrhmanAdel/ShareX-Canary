@@ -3928,7 +3928,7 @@ pub fn editor_window(
                         _ => {
                             // Check configurable toolbar hotkeys
                             let matched = layout_sig.with(|l| {
-                                l.item_for_nsh_key(&e.key, "", &e.modifiers)
+                                l.item_for_nsh_key(&e.key, &e.code, &e.modifiers)
                                     .map(|i| i.kind)
                             });
                             if let Some(kind) = matched {
