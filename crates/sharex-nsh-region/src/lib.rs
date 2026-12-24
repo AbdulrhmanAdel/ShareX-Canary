@@ -1209,6 +1209,38 @@ pub fn region_overlay_window_with_options(
                             c.borrow().as_ref().is_some_and(|st| st.active_host.is_some())
                         })
                     };
+                    // What a toolbar button does, for a click and for its shortcut.
+                    let run_toolbar_item = move |kind: ItemKind| {
+                        match kind {
+                            ItemKind::Host(id) => {
+                                let shape = match id {
+                                    ELLIPSE_REGION_ITEM_ID => RegionShape::Ellipse,
+                                    FREEHAND_REGION_ITEM_ID => RegionShape::Freehand,
+                                    _ => RegionShape::Rectangle,
+                                };
+                                shape_sig.set(shape);
+                                annot_store.with(|c| {
+                                    if let Some(st) = c.borrow_mut().as_mut() {
+                                        st.active_host = Some(id);
+                                    }
+                                });
+                            }
+                            ItemKind::Builtin(bt) => {
+                                if let Some(tool) = bt.tool() {
+                                    annot_store.with(|c| {
+                                        if let Some(st) = c.borrow_mut().as_mut() {
+                                            st.active_host = None;
+                                            backdrop.with_untracked(|b| {
+                                                st.ensure_backdrop_loaded(b.as_ref());
+                                            });
+                                            st.editor.set_tool(tool);
+                                        }
+                                    });
+                                }
+                            }
+                        }
+                        editor_ver.update(|v| *v += 1);
+                    };
                     let to_virtual = move |pt: (f32, f32)| -> (f32, f32) {
                         surface_local_to_virtual(
                             mon_origin,
@@ -1295,37 +1327,7 @@ pub fn region_overlay_window_with_options(
                                                 })
                                             },
                                             Vec::new,
-                                            move |kind| {
-                                                match kind {
-                                                    ItemKind::Host(id) => {
-                                                        let shape = match id {
-                                                            ELLIPSE_REGION_ITEM_ID => RegionShape::Ellipse,
-                                                            FREEHAND_REGION_ITEM_ID => RegionShape::Freehand,
-                                                            _ => RegionShape::Rectangle,
-                                                        };
-                                                        shape_sig.set(shape);
-                                                        annot_store.with(|c| {
-                                                            if let Some(st) = c.borrow_mut().as_mut() {
-                                                                st.active_host = Some(id);
-                                                            }
-                                                        });
-                                                    }
-                                                    ItemKind::Builtin(bt) => {
-                                                        if let Some(tool) = bt.tool() {
-                                                            annot_store.with(|c| {
-                                                                if let Some(st) = c.borrow_mut().as_mut() {
-                                                                    st.active_host = None;
-                                                                    backdrop.with_untracked(|b| {
-                                                                        st.ensure_backdrop_loaded(b.as_ref());
-                                                                    });
-                                                                    st.editor.set_tool(tool);
-                                                                }
-                                                            });
-                                                        }
-                                                    }
-                                                }
-                                                editor_ver.update(|v| *v += 1);
-                                            },
+                                            run_toolbar_item,
                                             move || {},
                                             move |_| {},
                                             move || toolbar_offset.set((0.0, 0.0)),
@@ -2019,7 +2021,17 @@ pub fn region_overlay_window_with_options(
                                 virtual_size.get_untracked(),
                             );
                             match outcome {
-                                RegionKeyOutcome::None => {}
+                                RegionKeyOutcome::None => {
+                                    // The toolbar's shortcuts, as set in its customization.
+                                    if !opts.select_only && popup.get_untracked().is_none() {
+                                        let item = layout_sig.with_untracked(|l| {
+                                            l.item_for_nsh_key(&e.key, "", &e.modifiers).map(|i| i.kind)
+                                        });
+                                        if let Some(kind) = item {
+                                            run_toolbar_item(kind);
+                                        }
+                                    }
+                                }
                                 RegionKeyOutcome::ClosePopup => popup.set(None),
                                 RegionKeyOutcome::EditorEscape => {
                                     let (handled, ch) = annot_store.with(|c| {
@@ -2523,6 +2535,17 @@ mod tests {
         assert_eq!(bg.sample_hex(0, 0).as_deref(), Some("#09AAFF"));
         assert!(bg.snap_at(1, 0).is_some());
         assert!(bg.snap_at(5, 5).is_none());
+    }
+
+    #[test]
+    fn tool_shortcuts_are_found_in_the_region_toolbar() {
+        let layout = region_toolbar_layout(&[], true);
+        let tool = |key: &str| layout.item_for_nsh_key(key, "", &Default::default()).and_then(|i| match i.kind {
+            ItemKind::Builtin(item) => item.tool(),
+            ItemKind::Host(_) => None,
+        });
+        assert_eq!(tool("r"), Some(EditorTool::Rectangle));
+        assert_eq!(tool("b"), Some(EditorTool::Blur));
     }
 
     #[test]
