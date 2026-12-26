@@ -21,8 +21,8 @@ use sharex_uploaders::{DataKind, UploaderService};
 use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const USAGE: &str = "sharexcli: upload files with ShareX from scripts and agents.
@@ -574,6 +574,60 @@ fn store_failure(message: String) -> Failure {
     Failure::failed("failed", message)
 }
 
+/// The secret store, remembering what each entry held before this command wrote it.
+struct Journal<'a> {
+    store: &'a dyn SecretStore,
+    before: Mutex<Vec<(String, Option<String>)>>,
+}
+
+impl Journal<'_> {
+    fn remember(&self, key: &str) -> Result<(), SecretError> {
+        let value = self.store.get(key)?;
+        self.before.lock().unwrap_or_else(|e| e.into_inner()).push((key.to_string(), value));
+        Ok(())
+    }
+
+    /// Puts every written entry back.
+    fn undo(&self) {
+        let before = std::mem::take(&mut *self.before.lock().unwrap_or_else(|e| e.into_inner()));
+        for (key, value) in before.into_iter().rev() {
+            let restored = match &value {
+                Some(value) => self.store.set(&key, value),
+                None => self.store.delete(&key),
+            };
+            if let Err(e) = restored {
+                log::warn!("A secret store entry could not be put back: {e}");
+            }
+        }
+    }
+}
+
+impl SecretStore for Journal<'_> {
+    fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
+        self.store.get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), SecretError> {
+        self.remember(key)?;
+        self.store.set(key, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), SecretError> {
+        self.remember(key)?;
+        self.store.delete(key)
+    }
+}
+
+/// Changes the route table and the secret store together: when `f` fails or the table cannot be written, both stay as
+/// they were.
+fn change<R>(
+    context: &Context,
+    f: impl FnOnce(&mut FileTypeRouteTable, &dyn SecretStore) -> Result<R, String>,
+) -> Result<R, Failure> {
+    let journal = Journal { store: &context.secrets, before: Mutex::new(Vec::new()) };
+    context.routes.update_or_undo(|t| f(t, &journal), || journal.undo()).map_err(store_failure)
+}
+
 /// The `--set` and `--secret-stdin` options of `instance add|set`, checked against what the instance has.
 struct Changes {
     settings: Vec<(String, Value)>,
@@ -731,14 +785,11 @@ fn instance(args: &Args, sub: &str) -> Result<Report, Failure> {
                 .add_instance(&name, &uploader, settings, None)
                 .map_err(store_failure)?;
             let changes = Changes::parse(args, &shaped, &known_secrets)?;
-            let added = context
-                .routes
-                .update(|t| {
-                    let added = t.add_instance_from_config(&name, &uploader, &context.uploaders, None, Some(&context.secrets))?;
-                    changes.apply(t, &context.secrets, &added.id)?;
-                    Ok(added)
-                })
-                .map_err(store_failure)?;
+            let added = change(&context, |t, secrets| {
+                let added = t.add_instance_from_config(&name, &uploader, &context.uploaders, None, Some(secrets))?;
+                changes.apply(t, secrets, &added.id)?;
+                Ok(added)
+            })?;
             Ok(Report::ok(
                 format!("Added instance '{}' [{}] ({})", added.name, added.uploader, added.id),
                 instance_json(&added),
@@ -760,7 +811,7 @@ fn instance(args: &Args, sub: &str) -> Result<Report, Failure> {
                 .into_keys()
                 .collect();
             let changes = Changes::parse(args, &found, &known_secrets)?;
-            context.routes.update(|t| changes.apply(t, &context.secrets, &found.id)).map_err(store_failure)?;
+            change(&context, |t, secrets| changes.apply(t, secrets, &found.id))?;
             Ok(Report::ok(format!("Updated instance '{}'.", found.name), instance_json(&found)))
         }
         "duplicate" => {
@@ -770,12 +821,9 @@ fn instance(args: &Args, sub: &str) -> Result<Report, Failure> {
             writable(&context)?;
             let _extensions = extensions_or_fail()?;
             find_instance(&context.routes.snapshot(), &operands[0])?;
-            let copy = context
-                .routes
-                .update(|t| {
-                    t.duplicate_instance(&operands[0], operands.get(1).map(String::as_str), Some(&context.secrets))
-                })
-                .map_err(store_failure)?;
+            let copy = change(&context, |t, secrets| {
+                t.duplicate_instance(&operands[0], operands.get(1).map(String::as_str), Some(secrets))
+            })?;
             Ok(Report::ok(
                 format!("Duplicated as '{}' [{}] ({})", copy.name, copy.uploader, copy.id),
                 instance_json(&copy),
@@ -799,10 +847,7 @@ fn instance(args: &Args, sub: &str) -> Result<Report, Failure> {
             writable(&context)?;
             let _extensions = extensions_or_fail()?;
             let removed = find_instance(&context.routes.snapshot(), query)?.clone();
-            context
-                .routes
-                .update(|t| t.remove_instance(query, args.value("--replace-with"), Some(&context.secrets)))
-                .map_err(store_failure)?;
+            change(&context, |t, secrets| t.remove_instance(query, args.value("--replace-with"), Some(secrets)))?;
             Ok(Report::ok(
                 format!("Removed instance '{}'.", removed.name),
                 json!({ "removed": instance_json(&removed) }),

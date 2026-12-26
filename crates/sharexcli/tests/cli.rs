@@ -475,3 +475,38 @@ fn a_link_that_holds_a_credential_is_not_printed() {
         sandbox.run(&["upload", "--text", "x", "--instance", "Paste", "--json"]).fails(1, "secret_in_link");
     }
 }
+
+#[test]
+fn a_failed_change_leaves_the_secret_store_as_it_was() {
+    let sandbox = Sandbox::new("rollback");
+    let (address, requests) = server(201, &created(LINK));
+    sandbox.kovaforge(&address);
+    let routes = sandbox.root.join("ShareX/FileTypeRoutes.json");
+    let table = std::fs::read(&routes).expect("the routes");
+
+    // A folder where the route file goes: every write of it fails.
+    std::fs::remove_file(&routes).expect("removed");
+    std::fs::create_dir(&routes).expect("in the way");
+    let other = "kfd_other_token_999";
+    let run = sandbox.run_with(&["instance", "set", "KovaForge", "--secret-stdin", "apiToken"], other.as_bytes());
+    assert_ne!(run.code, 0, "{}", run.stdout);
+    run.keeps_secret(other);
+    std::fs::remove_dir(&routes).expect("out of the way");
+    std::fs::write(&routes, table).expect("restored");
+
+    // The stored token is still the first one.
+    sandbox.run(&["upload", "--text", "x", "--instance", "KovaForge"]).ok();
+    assert_eq!(received(&requests).header("Authorization"), format!("Bearer {TOKEN}"));
+
+    // A failed `add` leaves no entry behind: the store is absent, or encrypts an empty map (`{}`).
+    let fresh = Sandbox::new("rollback-add");
+    let folder = fresh.root.join("ShareX");
+    std::fs::create_dir_all(folder.join("FileTypeRoutes.json")).expect("in the way");
+    let run = fresh.run_with(&["instance", "add", "com.getsharex.dest.hastebin", "--secret-stdin", "apiKey"], TOKEN.as_bytes());
+    // Failed at the route file, after the secret was written: not refused for its arguments.
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    if let Ok(stored) = std::fs::read(folder.join("Secrets.dat")) {
+        let envelope: Value = serde_json::from_slice(&stored).expect("the envelope");
+        assert_eq!(envelope["ciphertext"].as_str().map(str::len), Some(4), "an entry was left behind");
+    }
+}
