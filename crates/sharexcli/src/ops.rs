@@ -31,8 +31,8 @@ impl Context {
         }) {
             eprintln!("Note: -portable does not move the settings; they are in {}.", paths.personal_folder.display());
         }
-        // As the app does, or a token refreshed here would be saved outside the secret store.
-        sharex_uploaders::legacy_secrets::set_up_secret_store(&paths);
+        // No `set_up_secret_store` here: the app sets up none for UploadersConfig.json, so a save that sealed its
+        // values would leave the app with placeholders for its keys and tokens.
         let backup = paths.backup_folder();
         let app_config: ApplicationConfig = settings::load(&paths.application_config_file(), Some(&backup));
         // The app reads these from its settings folder only, whatever custom folders the settings name.

@@ -60,7 +60,7 @@ pub(crate) fn known_hosts_path() -> Option<PathBuf> {
     if headless() {
         None
     } else {
-        sharex_core::paths::AppPaths::app_settings(&[]).app_known_hosts_file()
+        config_dir().map(|d| d.join("known_hosts"))
     }
 }
 
