@@ -46,6 +46,7 @@ sharex-capture = { path = "crates/sharex-capture" }
 sharex-core = { path = "crates/sharex-core" }
 sharex-ipc = { path = "crates/sharex-ipc" }
 sharex-history = { path = "crates/sharex-history" }
+sharexcli = { path = "crates/sharexcli" }
 sharex-uploaders = { path = "crates/sharex-uploaders" }
 sharex-destination-extensions = { path = "crates/sharex-destination-extensions" }
 sharex-session = { path = "crates/sharex-session" }
