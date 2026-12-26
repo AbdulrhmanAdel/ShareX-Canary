@@ -125,6 +125,7 @@ pub fn App() -> impl IntoElement {
     if !headless {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let startup = sharex_core::paths::AppPaths::detect_startup(&args);
+        about_window::set_portable(startup.paths.portable);
         debug_menu::configure_debug_log_file(&startup.paths);
         updater_service::confirm_running_slot_healthy();
     }

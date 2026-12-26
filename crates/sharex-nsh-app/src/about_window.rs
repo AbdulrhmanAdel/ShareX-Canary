@@ -9,6 +9,7 @@
 //! - Right scrollable panel: a centered column with the build details (`about_details`), then Team and Links
 //!   with 180px labels and clickable underlined HTTPS URLs.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use nsh_base::button;
@@ -88,12 +89,16 @@ pub fn format_product_title(version: &str, portable: bool, dev_mode: bool) -> St
     title
 }
 
+/// Whether this run is portable, as startup found it. Detecting it again would ignore `--portable` and may move
+/// settings and make folders.
+static PORTABLE: OnceLock<bool> = OnceLock::new();
+
+pub(crate) fn set_portable(portable: bool) {
+    let _ = PORTABLE.set(portable);
+}
+
 fn current_product_title() -> String {
-    let portable = if crate::store_settings::headless() {
-        false
-    } else {
-        sharex_core::paths::AppPaths::detect(&[]).portable
-    };
+    let portable = PORTABLE.get().copied().unwrap_or(false);
     format_product_title(env!("CARGO_PKG_VERSION"), portable, cfg!(debug_assertions))
 }
 
