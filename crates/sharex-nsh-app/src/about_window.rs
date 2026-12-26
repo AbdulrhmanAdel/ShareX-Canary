@@ -153,7 +153,8 @@ fn clickable_link(
     let label_str: SharedString = label.into();
     button()
         .on_press(on_press)
-        .flex_none()
+        .max_w_full()
+        .min_w_0()
         .border_b_1()
         .border_color(move || t.link())
         .cursor_pointer()
@@ -393,6 +394,7 @@ fn sections_panel(store: AppStore) -> impl IntoElement {
                                         sec = sec.child(
                                             view()
                                                 .flex_row()
+                                                .flex_wrap()
                                                 .items_center()
                                                 .my(px(2.0))
                                                 .child(
@@ -405,9 +407,8 @@ fn sections_panel(store: AppStore) -> impl IntoElement {
                                                 )
                                                 .child(
                                                     view()
-                                                        .flex_1()
+                                                        .max_w_full()
                                                         .min_w_0()
-                                                        .overflow_hidden()
                                                         .flex_row()
                                                         .child(clickable_link(t, url, move || {
                                                             store.open_external_url(url);

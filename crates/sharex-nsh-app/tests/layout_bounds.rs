@@ -298,3 +298,20 @@ fn about_build_details_stay_inside_the_right_pane_closed_and_open() {
         app.wait_for("nsh-core").unwrap();
     }
 }
+
+#[test]
+fn about_links_stay_inside_the_right_pane_in_a_narrow_window() {
+    for (width, height) in [(900.0, 740.0), (800.0, 740.0), (760.0, 520.0)] {
+        let mut app = start_at(width, height);
+        app.press("role:button[About...]").unwrap();
+        app.wait_for("id:about-built-with").unwrap();
+        for url in ["https://getsharex.com/privacy-policy", "https://store.steampowered.com/app/400040/ShareX/", "https://apps.microsoft.com/detail/9nblggh4z1sp"] {
+            let selector = format!("role:button[{url}]");
+            let b = app.screen().layout(&selector).unwrap().unwrap_or_else(|| panic!("missing layout for {url}")).bounds;
+            assert!(
+                b.origin.x.0 + b.size.width.0 <= width - 14.0,
+                "{url} is clipped at {width}x{height}: {b:?}"
+            );
+        }
+    }
+}
