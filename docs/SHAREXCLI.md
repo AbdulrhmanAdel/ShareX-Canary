@@ -56,6 +56,9 @@ $ sharexcli upload notes.md --json
 `url`, `filename`, `size` and `type` are always there after an upload. `deletionUrl` is there when the destination
 gives one.
 
+A link that holds one of your stored credentials is not printed: the command fails with the code `secret_in_link`,
+and the file may already be on the server.
+
 An error with `--json` is an object with a message and a stable code:
 
 ```json

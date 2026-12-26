@@ -9,12 +9,14 @@ use serde_json::{Map, Value, json};
 use sharex_destination_extensions::DestinationExtensionRuntime;
 use sharex_uploaders::extensions::{self, ExtensionFieldKind};
 use sharex_uploaders::instance_secrets::{
-    SEALED_MARKER, load_instance_secrets, save_instance_secrets, snapshot_with_secrets_from_config,
+    SEALED_MARKER, extract_instance_secrets, load_instance_secrets, save_instance_secrets,
+    snapshot_with_secrets_from_config,
 };
 use sharex_uploaders::instance_validate::validate_target_config;
 use sharex_uploaders::instances::DestinationInstance;
-use sharex_uploaders::oauth::secrets::SecretStore;
+use sharex_uploaders::oauth::secrets::{SecretError, SecretStore};
 use sharex_uploaders::routes::{FileTypeRouteTable, RouteOutcome, RouteTarget};
+use sharex_uploaders::url::url_decode;
 use sharex_uploaders::{DataKind, UploaderService};
 use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
@@ -331,6 +333,25 @@ fn redact(text: &str, secrets: &[String]) -> String {
         .fold(text.to_string(), |text, secret| text.replace(secret.as_str(), "<redacted>"))
 }
 
+/// Every credential an upload to `uploader` can use: the instance's own and those of the account behind it.
+fn credentials_of(context: &Context, uploader: &str, instance: Option<&DestinationInstance>) -> Vec<String> {
+    let (mut settings, oauth) = snapshot_with_secrets_from_config(uploader, &context.uploaders);
+    let mut secrets = secrets_of(context, instance);
+    secrets.extend(oauth.into_values());
+    secrets.extend(extract_instance_secrets(&mut settings).into_values());
+    if let Some(mut inline) = instance.map(|i| i.settings.clone()) {
+        secrets.extend(extract_instance_secrets(&mut inline).into_values());
+    }
+    secrets.retain(|s| s != SEALED_MARKER);
+    secrets
+}
+
+/// Whether `link` holds one of `secrets`, as it is or percent-encoded.
+fn shows_secret(link: &str, secrets: &[String]) -> bool {
+    let decoded = url_decode(link);
+    secrets.iter().filter(|s| s.len() >= 4).any(|s| link.contains(s.as_str()) || decoded.contains(s.as_str()))
+}
+
 fn file_name_of(path: &str) -> Option<String> {
     Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned())
 }
@@ -464,7 +485,8 @@ fn upload(args: &Args, emitter: &Arc<Emitter>) -> Result<Report, Failure> {
         RouteTarget::Instance { id, .. } => table.instance_by_id(id),
         _ => None,
     };
-    let secrets = secrets_of(&context, instance);
+    let account = instance.map_or(uploader.as_str(), |i| i.uploader.as_str());
+    let mut secrets = credentials_of(&context, account, instance);
     if let Err(problem) = validate_target_config(&context.uploaders, &table, Some(&context.secrets), &target) {
         return Err(Failure::not_configured(format!(
             "{} Run sharexcli doctor to see how to fix it.",
@@ -476,6 +498,8 @@ fn upload(args: &Args, emitter: &Arc<Emitter>) -> Result<Report, Failure> {
     let size = data.len();
     let mime_type = sharex_uploaders::http::mime_type(&name);
     let result = ops::upload(&context, &table, &name, data, kind, explicit.as_ref());
+    // Again: the upload can have refreshed a token.
+    secrets.extend(credentials_of(&context, account, instance));
     if !result.errors.is_empty() {
         let message = redact(&result.errors_text(), &secrets);
         return Err(Failure::failed(upload_error_code(&message), message));
@@ -483,6 +507,15 @@ fn upload(args: &Args, emitter: &Arc<Emitter>) -> Result<Report, Failure> {
     let url = result.best_url().to_string();
     if url.is_empty() {
         return Err(Failure::failed("no_link", format!("{destination} returned no link.")));
+    }
+    if [url.as_str(), result.deletion_url.as_str()].iter().any(|link| shows_secret(link, &secrets)) {
+        return Err(Failure::failed(
+            "secret_in_link",
+            format!(
+                "{destination} returned a link that holds a stored credential, so it was not printed. \
+                 The file may have been uploaded."
+            ),
+        ));
     }
     let mut out = json!({
         "url": url,

@@ -455,3 +455,23 @@ fn a_missing_option_value_uploads_nothing() {
     sandbox.run(&["upload", "--text=--json", "--instance", "kovaforge", "--json"]).ok();
     assert_eq!(received(&requests).body, b"--json");
 }
+
+#[test]
+fn a_link_that_holds_a_credential_is_not_printed() {
+    let encoded = TOKEN.replace('_', "%5F");
+    for (index, pasted) in [TOKEN, encoded.as_str()].into_iter().enumerate() {
+        let sandbox = Sandbox::new(&format!("leak-{index}"));
+        // Hastebin builds the link from whatever paste id the server answers with.
+        let (address, _requests) = server(200, &json!({ "key": pasted }).to_string());
+        sandbox.run(&["instance", "add", "com.getsharex.dest.hastebin", "Paste"]).ok();
+        let set = format!("customDomain={address}");
+        sandbox.run_with(&["instance", "set", "Paste", "--set", &set, "--secret-stdin", "apiKey"], TOKEN.as_bytes()).ok();
+        for args in [["upload", "--text", "x", "--instance", "Paste"].as_slice(), &["upload", "--text", "x", "--instance", "Paste", "--json"]] {
+            let run = sandbox.run(args);
+            assert_eq!(run.code, 1, "{}", run.stderr);
+            run.keeps_secret(TOKEN);
+            run.keeps_secret(&encoded);
+        }
+        sandbox.run(&["upload", "--text", "x", "--instance", "Paste", "--json"]).fails(1, "secret_in_link");
+    }
+}
