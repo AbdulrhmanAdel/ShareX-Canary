@@ -96,8 +96,14 @@ An error with `--json` is an object with a message and a stable code:
 
 ## Settings folder
 
-`sharexcli` uses the same personal folder as ShareX. It finds a `Portable` install from inside a launcher slot and
-through a symlink. `doctor` prints the folder. Sign-ins that need a browser are done in the app.
+`sharexcli` reads and writes the files ShareX Canary uses, in `sharex-canary` in the local data folder
+(`~/.local/share/sharex-canary` on Linux): `ApplicationConfig.json`, `HotkeysConfig.json`, `UploadersConfig.json`,
+`FileTypeRoutes.json`, `known_hosts` and the secrets. A `Portable` file or `--portable` does not move them, and
+neither do the custom folder settings. `--sandbox` reads and writes none of them. `doctor` prints the folder. Sign-ins
+that need a browser are done in the app.
+
+Instances and routes added with an earlier build of `sharexcli` stayed in the personal folder (`Documents/ShareX`, or
+`ShareX` beside a portable install). Nothing moves them: add them again.
 
 ## Where it is
 

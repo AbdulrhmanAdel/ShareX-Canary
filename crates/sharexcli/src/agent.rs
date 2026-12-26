@@ -57,7 +57,7 @@ Upload options:
 Options of every command:
   --json          Print one JSON object
   --quiet         No warnings on stderr
-  --portable, -p  Keep all data next to the executable
+  --portable, -p  Changes nothing: the settings are where ShareX Canary keeps them
   --sandbox       Do not write settings or data files
   -h, --help      Print this help
   -V, --version   Print the version
@@ -1075,7 +1075,6 @@ fn shell_word(text: &str) -> String {
 /// The command that would make an extension instance ready.
 fn fix_command(context: &Context, instance: &DestinationInstance) -> String {
     let shown = shell_word(&instance.name);
-    let location = if context.paths.portable { " --portable" } else { "" };
     let Some(provider) = extensions::strip_ext_prefix(&instance.uploader).and_then(extensions::provider) else {
         return "Set the destination up in ShareX under Destination settings.".to_string();
     };
@@ -1083,13 +1082,13 @@ fn fix_command(context: &Context, instance: &DestinationInstance) -> String {
     for field in provider.fields.iter().filter(|f| f.required) {
         if field.kind == ExtensionFieldKind::Secret {
             if stored.get(&field.key).is_none_or(|v| v.trim().is_empty()) {
-                return format!("sharexcli instance set {shown} --secret-stdin {}{location}  < token-file", field.key);
+                return format!("sharexcli instance set {shown} --secret-stdin {}  < token-file", field.key);
             }
         } else if instance.settings.get(&field.key).and_then(Value::as_str).is_some_and(|v| v.trim().is_empty()) {
-            return format!("sharexcli instance set {shown} --set {}=<value>{location}", field.key);
+            return format!("sharexcli instance set {shown} --set {}=<value>", field.key);
         }
     }
-    format!("sharexcli instance set {shown} --set <key>=<value>{location}")
+    format!("sharexcli instance set {shown} --set <key>=<value>")
 }
 
 fn doctor(args: &Args) -> Result<Report, Failure> {
@@ -1103,7 +1102,7 @@ fn doctor(args: &Args) -> Result<Report, Failure> {
 
     let folder = context.paths.personal_folder.display().to_string();
     let mut lines = vec![
-        format!("Settings folder: {folder}{}", if context.paths.portable { " (portable)" } else { "" }),
+        format!("Settings folder: {folder}"),
         match &store_error {
             None => "Secret store: readable".to_string(),
             Some(e) => format!("Secret store: not readable ({e})"),
@@ -1153,10 +1152,7 @@ fn doctor(args: &Args) -> Result<Report, Failure> {
         .iter()
         .zip(&instances)
         .find(|(i, report)| report["ready"] == true && i.uploader.ends_with("kovaforge"))
-        .map(|(i, _)| {
-            let location = if context.paths.portable { " --portable" } else { "" };
-            format!("sharexcli route set md {}{location}", shell_word(&i.name))
-        });
+        .map(|(i, _)| format!("sharexcli route set md {}", shell_word(&i.name)));
 
     // Where the usual agent upload, a Markdown file, would go.
     let kind = ops::data_kind_for(Path::new("notes.md"), &context.app_config, false);
@@ -1195,7 +1191,6 @@ fn doctor(args: &Args) -> Result<Report, Failure> {
         "ok": ok,
         "version": env!("CARGO_PKG_VERSION"),
         "settingsFolder": folder,
-        "portable": context.paths.portable,
         "secretStore": { "readable": store_error.is_none(), "error": store_error },
         "uploadsDisabled": disabled.is_some(),
         "instances": instances,

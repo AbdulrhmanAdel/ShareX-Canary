@@ -21,22 +21,24 @@ pub struct Context {
 }
 
 impl Context {
-    /// Loads the settings `args` points at (`-portable`, `-sandbox`). No window here, so the startup errors the app
-    /// shows in message boxes go to stderr.
+    /// Loads the files the app reads ([`AppPaths::app_settings`]). `-sandbox` reads and writes none of them;
+    /// `-portable` changes nothing, as it does not move the app's settings either.
     pub fn load(args: &[String]) -> Self {
-        let startup = AppPaths::detect_startup(args);
-        for error in &startup.errors {
-            eprintln!("{}: {}", error.caption(), error.message());
+        let paths = AppPaths::app_settings(args);
+        if args.iter().any(|a| {
+            let a = a.trim_start_matches(['-', '/']);
+            a.eq_ignore_ascii_case("portable") || a.eq_ignore_ascii_case("p")
+        }) {
+            eprintln!("Note: -portable does not move the settings; they are in {}.", paths.personal_folder.display());
         }
-        let paths = startup.paths;
         // As the app does, or a token refreshed here would be saved outside the secret store.
         sharex_uploaders::legacy_secrets::set_up_secret_store(&paths);
         let backup = paths.backup_folder();
         let app_config: ApplicationConfig = settings::load(&paths.application_config_file(), Some(&backup));
-        let custom_dir = app_config.custom_uploaders_config_path.as_deref().unwrap_or("");
-        let uploaders_path = paths.uploaders_config_file_for(&app_config);
+        // The app reads these from its settings folder only, whatever custom folders the settings name.
+        let uploaders_path = paths.uploaders_config_file("", false);
         let uploaders = UploadersConfig::load(&uploaders_path, Some(&backup));
-        let routes = RouteStore::load(paths.file_type_routes_file(custom_dir), paths.sandbox);
+        let routes = RouteStore::load(paths.file_type_routes_file(""), paths.sandbox);
         let secrets = PlatformSecretStore::for_personal_folder(&paths.personal_folder);
         if !paths.sandbox {
             secrets.migrate_fallback();
@@ -169,7 +171,7 @@ pub fn upload(
     let task = &context.app_config.default_task_settings;
     let job = Job {
         proxy: job_proxy(&context.app_config),
-        known_hosts: context.paths.sftp_known_hosts_file(),
+        known_hosts: context.paths.app_known_hosts_file(),
         ..Job::default()
     };
     let interaction: Arc<dyn sharex_uploaders::Interaction> = Arc::new(NoInteraction);
@@ -206,7 +208,7 @@ fn store_refreshed_oauth(context: &Context, refreshed: &sharex_uploaders::oauth:
         return;
     }
     let backup = context.paths.backup_folder();
-    let path = context.paths.uploaders_config_file_for(&context.app_config);
+    let path = context.paths.uploaders_config_file("", false);
     let saved = sharex_uploaders::edit_uploaders_config(&path, Some(&backup), |current, report| {
         // Settings that came from a backup or the defaults are not written over a file that could not be read.
         report.unreadable.is_none() && refreshed.store_into(current)
@@ -297,7 +299,7 @@ pub fn migrate(context: &Context, apply: bool, repair: bool) -> Result<Migration
     let Context { paths, app_config, uploaders, routes: store, secrets } = context;
     let backup = paths.backup_folder();
     let hotkeys_path =
-        paths.hotkeys_config_file(app_config.custom_hotkeys_config_path.as_deref().unwrap_or(""));
+        paths.hotkeys_config_file("");
     if (apply || repair) && paths.sandbox {
         return Err("Sandbox mode does not save settings, so nothing was written.".to_string().into());
     }

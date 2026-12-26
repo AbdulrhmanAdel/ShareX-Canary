@@ -1,6 +1,6 @@
-//! Finding the settings of the ShareX beside this program.
+//! Finding the launcher of the ShareX beside this program.
 //!
-//! In portable mode the settings are next to the launcher (`sharex-launcher`), not next to the program in its slot.
+//! What is relative to the install is relative to the launcher (`sharex-launcher`), not to the program in its slot.
 //! The launcher tells the app where it is; `sharexcli` is started directly, so it has to look.
 
 #[cfg(unix)]

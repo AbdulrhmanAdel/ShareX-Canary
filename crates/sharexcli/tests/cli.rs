@@ -5,6 +5,7 @@
 #![cfg(target_os = "linux")]
 
 use serde_json::{Value, json};
+use sharex_core::paths::AppPaths;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -52,6 +53,11 @@ impl Sandbox {
 
     fn run(&self, args: &[&str]) -> Run {
         self.run_with(args, b"")
+    }
+
+    /// The app's settings folder for this `HOME`.
+    fn settings(&self) -> PathBuf {
+        AppPaths::app_settings_in(&[], Some(self.root.join("home/.local/share"))).personal_folder
     }
 
     fn file(&self, name: &str, data: &[u8]) -> String {
@@ -324,13 +330,13 @@ fn what_is_missing_is_not_configured() {
     assert_eq!(run.code, 3, "{}", run.stdout);
     let out = run.json();
     assert_eq!((out["ok"].as_bool(), out["markdown"]["ready"].as_bool()), (Some(false), Some(false)));
-    assert_eq!(out["markdown"]["fix"], "sharexcli route set md KovaForge --portable");
+    assert_eq!(out["markdown"]["fix"], "sharexcli route set md KovaForge");
     sandbox.run(&["route", "set", "md", "kovaforge"]).ok();
     let run = sandbox.run(&["doctor", "--json"]).ok();
     assert_eq!(run.json()["instances"][0]["ready"], true);
-    assert_eq!(run.json()["settingsFolder"], sandbox.root.join("ShareX").to_str().expect("a path"));
+    assert_eq!(run.json()["settingsFolder"], sandbox.settings().to_str().expect("a path"));
     run.keeps_secret(TOKEN);
-    let routes = std::fs::read_to_string(sandbox.root.join("ShareX/FileTypeRoutes.json")).expect("the routes");
+    let routes = std::fs::read_to_string(sandbox.settings().join("FileTypeRoutes.json")).expect("the routes");
     assert!(!routes.contains(TOKEN), "the token is in the secret store only");
 
     for args in [["instance", "list", "--json"], ["route", "list", "--json"], ["providers", "list", "--json"]] {
@@ -396,7 +402,7 @@ fn extension_instances_can_be_added_and_managed() {
 #[test]
 fn the_disable_upload_setting_is_kept() {
     let sandbox = Sandbox::new("disabled");
-    let folder = sandbox.root.join("ShareX");
+    let folder = sandbox.settings();
     std::fs::create_dir_all(&folder).expect("the folder");
     std::fs::write(folder.join("ApplicationConfig.json"), "{\"DisableUpload\": true}").expect("the settings");
     // Refused before the file is read: it does not exist.
@@ -404,7 +410,7 @@ fn the_disable_upload_setting_is_kept() {
 }
 
 #[test]
-fn a_copy_in_a_slot_or_behind_a_link_uses_the_settings_of_the_app() {
+fn a_copy_in_a_portable_install_uses_the_settings_of_the_app() {
     let sandbox = Sandbox::new("slots");
     let install = sandbox.root.join("opt");
     let app = install.join("slot_b/ShareX-linux/app");
@@ -427,11 +433,36 @@ fn a_copy_in_a_slot_or_behind_a_link_uses_the_settings_of_the_app() {
         let run = Run::from(spawn(&mut command).wait_with_output().expect("sharexcli ends"));
         assert_eq!(
             run.json()["settingsFolder"],
-            install.join("ShareX").to_str().expect("a path"),
+            sandbox.settings().to_str().expect("a path"),
             "{}",
             program.display()
         );
     }
+}
+
+#[test]
+fn the_settings_folder_is_the_apps_with_and_without_a_portable_marker() {
+    let sandbox = Sandbox::new("same-folder");
+    let expected = sandbox.settings();
+    let folder = |args: &[&str]| sandbox.run(args).json()["settingsFolder"].clone();
+
+    assert_eq!(folder(&["doctor", "--json"]), expected.to_str().expect("a path"), "portable marker");
+    assert_eq!(folder(&["doctor", "--portable", "--json"]), expected.to_str().expect("a path"), "--portable");
+    std::fs::remove_file(sandbox.root.join("Portable")).expect("the marker");
+    assert_eq!(folder(&["doctor", "--json"]), expected.to_str().expect("a path"), "normal layout");
+}
+
+#[test]
+fn what_the_app_saved_is_listed_and_the_sandbox_sees_none_of_it() {
+    let sandbox = Sandbox::new("app-files");
+    sandbox.kovaforge("http://127.0.0.1:9");
+    let other = sandbox.root.join("ShareX");
+    assert!(!other.join("FileTypeRoutes.json").exists(), "nothing is written beside the program");
+
+    let list = sandbox.run(&["instance", "list", "--json"]).ok().json();
+    assert_eq!(list["instances"].as_array().map(Vec::len), Some(1));
+    let list = sandbox.run(&["instance", "list", "--sandbox", "--json"]).ok().json();
+    assert_eq!(list["instances"].as_array().map(Vec::len), Some(0));
 }
 
 #[test]
@@ -488,7 +519,7 @@ fn a_link_that_holds_a_credential_is_not_printed() {
 fn a_failed_add_leaves_no_secret_behind() {
     // A failed `add` leaves no entry behind: the store is absent, or encrypts an empty map (`{}`).
     let fresh = Sandbox::new("rollback-add");
-    let folder = fresh.root.join("ShareX");
+    let folder = fresh.settings();
     std::fs::create_dir_all(folder.join("FileTypeRoutes.json")).expect("in the way");
     let run = fresh.run_with(&["instance", "add", "com.getsharex.dest.hastebin", "--secret-stdin", "apiKey"], TOKEN.as_bytes());
     // Failed at the route file, after the secret was written: not refused for its arguments.
