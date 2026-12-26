@@ -6377,6 +6377,7 @@ name = "sharex-onnx"
 version = "0.6.1"
 dependencies = [
  "anyhow",
+ "libloading 0.9.1",
  "ort",
  "sha2",
  "ureq 2.12.1",

@@ -4,10 +4,26 @@ use crate::{sys, Error, Result};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+/// The answer of the first [`init`].
+static LOADED: OnceLock<Result<()>> = OnceLock::new();
+
+/// FFmpeg's version (as `ffmpeg -version` names it) when the libraries are loaded already. Loads nothing.
+pub fn loaded_version() -> Option<String> {
+    LOADED.get()?.as_ref().ok()?;
+    // SAFETY: the libraries are loaded, and this gives a static NUL-terminated string.
+    let version = unsafe { std::ffi::CStr::from_ptr(sys::av_version_info()) };
+    Some(version.to_string_lossy().into_owned())
+}
+
+/// Whether [`init`] has libraries to load: on Windows the DLL next to the executable, elsewhere that or a system one, which
+/// only loading can tell.
+pub fn may_be_available() -> bool {
+    !cfg!(windows) || folder().is_some_and(|f| f.join("avutil-61.dll").is_file())
+}
+
 /// Loads the libraries and checks their versions, once; later calls give the first answer. Every other call in this
 /// crate needs this to have succeeded.
 pub fn init() -> Result<()> {
-    static LOADED: OnceLock<Result<()>> = OnceLock::new();
     LOADED
         .get_or_init(|| {
             platform::load().map_err(Error::missing)?;
