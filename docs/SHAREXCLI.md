@@ -106,6 +106,12 @@ through a symlink. `doctor` prints the folder. Sign-ins that need a browser are 
 - Linux tarball, `.deb` and `.rpm`: `sharexcli` on `PATH`.
 - Linux AppImage: `ShareX-....AppImage --cli <command>`.
 
+### Upgrading a Linux install
+
+If ShareX was installed before `sharexcli` existed, updating from inside ShareX does not put `sharexcli` on `PATH`:
+install the new package (or run the new `install.sh`) once. After that, the copy on `PATH` stays at the version you
+installed, even when ShareX updates itself. Install the newer package again to update it.
+
 ## Not included yet
 
 Screen capture, recording, indexing a folder, OpenClaw plugin export and importing XerahS settings. Uploads made
