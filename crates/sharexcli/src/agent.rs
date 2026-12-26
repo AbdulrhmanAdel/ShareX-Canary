@@ -60,6 +60,8 @@ Options of every command:
   -h, --help      Print this help
   -V, --version   Print the version
 
+A value that starts with '-' is written with '=', as in --text=-n.
+
 Exit codes: 0 ok, 1 failed, 2 wrong usage, 3 not configured.";
 
 const DEFAULT_TIMEOUT_SECONDS: u64 = 300;
@@ -198,9 +200,17 @@ impl Args {
                 }
                 args.switches.push(switch);
             } else if let Some(option) = VALUED.iter().find(|s| **s == name) {
-                let value = match attached.or_else(|| rest.next().cloned()) {
+                let value = match attached {
                     Some(value) => value,
-                    None => return Err(Failure::usage(format!("{option} needs a value."))),
+                    None => match rest.next() {
+                        // The next option is not this one's value: acting on it could upload by mistake.
+                        Some(next) if next == "-" || !next.starts_with('-') => next.clone(),
+                        _ => {
+                            return Err(Failure::usage(format!(
+                                "{option} needs a value. For a value that starts with '-', write {option}=<value>."
+                            )));
+                        }
+                    },
                 };
                 if *option != "--set" && args.value(option).is_some() {
                     return Err(Failure::usage(format!("{option} was given twice.")));

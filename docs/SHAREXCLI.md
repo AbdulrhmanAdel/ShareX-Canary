@@ -39,7 +39,8 @@ Upload options:
 - `--timeout <seconds>`: give up after this long (default 300).
 
 Every command takes `--json`, `--quiet`, `--portable`, `--sandbox`, `--help` and `--version`.
-Unknown options are errors.
+Unknown options are errors. A value that starts with `-` is written with `=`, as in `--text=-n`; without it the
+command reports wrong usage and does nothing.
 
 `sharex instance`, `sharex route` and `sharex upload` keep their earlier output. Use `sharexcli` in scripts.
 

@@ -434,3 +434,24 @@ fn help_and_version() {
     assert_eq!(sandbox.run(&["--version"]).ok().stdout, format!("sharexcli {}\n", env!("CARGO_PKG_VERSION")));
     assert_eq!(sandbox.run(&[]).code, 2);
 }
+
+#[test]
+fn a_missing_option_value_uploads_nothing() {
+    let sandbox = Sandbox::new("values");
+    let (address, requests) = server(201, &created(LINK));
+    sandbox.kovaforge(&address);
+    let file = sandbox.file("notes.md", b"x");
+    let cases: [&[&str]; 4] = [
+        &["upload", "--text", "--json"],
+        &["upload", &file, "--name", "--typo", "--json"],
+        &["upload", &file, "--instance", "--json"],
+        &["upload", &file, "--json", "--timeout"],
+    ];
+    for args in cases {
+        sandbox.run(args).fails(2, "usage");
+    }
+    assert!(requests.try_recv().is_err(), "nothing was sent");
+
+    sandbox.run(&["upload", "--text=--json", "--instance", "kovaforge", "--json"]).ok();
+    assert_eq!(received(&requests).body, b"--json");
+}
