@@ -6,6 +6,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 
 ### Highlights
 
+- **Build details in About:** About now shows what ShareX Canary is built with (NSH, FFmpeg, ONNX Runtime and more), this system, and every component with a filter. **Copy details** puts the summary on the clipboard for a bug report.
 - **`sharexcli` for scripts and agents:** A new command line program uploads files, text or piped input and manages destinations and routes, with JSON output and stable exit codes. See [docs/SHAREXCLI.md](docs/SHAREXCLI.md).
 - **KovaForge Docs destination:** Upload files, images and text to KovaForge Docs with an upload token.
 - **Extension destinations from the command line:** `sharex instance add` now accepts extension destinations such as `ext:com.getsharex.dest.uguu`.
