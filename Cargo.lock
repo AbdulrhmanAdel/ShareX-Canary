@@ -6138,6 +6138,8 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "dirs",
+ "gdk4-sys",
+ "gobject-sys",
  "gtk4-sys",
  "image",
  "log",

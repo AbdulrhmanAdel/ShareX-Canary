@@ -49,7 +49,9 @@ sharex-uploaders.workspace = true
 sharex-video-editor.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# Only to ask the loaded GTK its version (About); the version NSH's Linux backend links.
+# Only to ask the loaded GTK its version and open display (About); the versions NSH's Linux backend links.
+gdk4-sys = "0.11"
+gobject-sys = "0.22"
 gtk4-sys = "0.11"
 
 [dev-dependencies]

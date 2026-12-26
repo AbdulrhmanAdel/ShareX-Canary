@@ -147,29 +147,28 @@ fn gtk_version() -> Option<String> {
     None
 }
 
-/// As GTK chooses it: `GDK_BACKEND` when it names one, else Wayland when there is a Wayland display, else X11.
+/// The display GTK really opened, which the environment variables only suggest. UI thread only.
 #[cfg(target_os = "linux")]
 fn display_backend() -> &'static str {
-    linux_backend(
-        std::env::var("GDK_BACKEND").ok().as_deref(),
-        std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()),
-        std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty()),
-    )
+    // SAFETY: gives the open default display or null, also before GTK is initialised.
+    let display = unsafe { gdk4_sys::gdk_display_get_default() };
+    if display.is_null() {
+        return linux_backend(None);
+    }
+    // SAFETY: a display is a GObject, and a type name is a static NUL-terminated string.
+    let name = unsafe {
+        std::ffi::CStr::from_ptr(gobject_sys::g_type_name_from_instance(display.cast()))
+    };
+    linux_backend(name.to_str().ok())
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn linux_backend(gdk_backend: Option<&str>, wayland: bool, x11: bool) -> &'static str {
-    for backend in gdk_backend.unwrap_or_default().split(',') {
-        match backend.trim() {
-            "wayland" if wayland => return "Wayland",
-            "x11" if x11 => return "X11",
-            _ => {}
-        }
-    }
-    match (wayland, x11) {
-        (true, _) => "Wayland",
-        (false, true) => "X11",
-        (false, false) => "unknown",
+fn linux_backend(display_type: Option<&str>) -> &'static str {
+    match display_type {
+        Some("GdkWaylandDisplay") => "Wayland",
+        Some("GdkX11Display") => "X11",
+        Some("GdkBroadwayDisplay") => "Broadway",
+        _ => "unknown",
     }
 }
 
@@ -385,10 +384,9 @@ mod tests {
     }
 
     #[test]
-    fn the_linux_display_backend_follows_gtk() {
-        assert_eq!(linux_backend(None, true, true), "Wayland");
-        assert_eq!(linux_backend(Some("x11"), true, true), "X11");
-        assert_eq!(linux_backend(Some("wayland,x11"), false, true), "X11");
-        assert_eq!(linux_backend(None, false, false), "unknown");
+    fn the_linux_display_backend_is_the_one_gtk_opened() {
+        assert_eq!(linux_backend(Some("GdkWaylandDisplay")), "Wayland");
+        assert_eq!(linux_backend(Some("GdkX11Display")), "X11");
+        assert_eq!(linux_backend(None), "unknown");
     }
 }
