@@ -26,6 +26,22 @@ fn own_launcher(executable: &Path) -> Option<PathBuf> {
     })
 }
 
+/// The launcher the installer recorded beside the slots `executable` runs from: an install with any `PREFIX` under
+/// `~/.local` keeps them away from the launcher.
+#[cfg(unix)]
+fn recorded_launcher(executable: &Path) -> Option<PathBuf> {
+    executable.ancestors().find_map(|slot| {
+        let name = slot.file_name()?.to_str()?;
+        if name != "slot_a" && name != "slot_b" {
+            return None;
+        }
+        let record = std::fs::read_to_string(slot.parent()?.join("launcher-path")).ok()?;
+        let launcher = PathBuf::from(record.trim_end_matches(['\n', '\r']));
+        // The launcher must name the same slots, or the record is left over from another install.
+        (launcher.is_absolute() && launcher.is_file() && runs_from_slots_of(executable, &launcher)).then_some(launcher)
+    })
+}
+
 /// The launcher of an install under `~/.local` (`install-linux.sh`), which keeps the slots in another folder, when
 /// `executable` runs from its slots.
 #[cfg(unix)]
@@ -55,7 +71,10 @@ pub unsafe fn point_at_own_launcher() {
         use sharex_core::paths::LAUNCHER_PATH_ENV;
         let Ok(executable) = std::env::current_exe().and_then(|p| p.canonicalize()) else { return };
         let home = std::env::var_os("HOME").map(PathBuf::from);
-        match own_launcher(&executable).or_else(|| home.and_then(|h| local_install_launcher(&executable, &h))) {
+        let found = own_launcher(&executable)
+            .or_else(|| recorded_launcher(&executable))
+            .or_else(|| home.and_then(|h| local_install_launcher(&executable, &h)));
+        match found {
             // SAFETY: the caller has not started a thread yet.
             Some(launcher) => unsafe { std::env::set_var(LAUNCHER_PATH_ENV, launcher) },
             None => {
@@ -86,6 +105,27 @@ mod tests {
         std::fs::write(root.join("slots.json"), b"{}").expect("the state");
         assert_eq!(own_launcher(&executable), Some(root.join("sharex-launcher")));
         assert_eq!(own_launcher(&root.join("sharexcli")), Some(root.join("sharex-launcher")));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_custom_prefix_is_found_through_the_record_beside_its_slots() {
+        let root = std::env::temp_dir().join(format!("sharexcli-custom-prefix-{}", std::process::id()));
+        let app = root.join(".local/opt/sharex/lib/sharex/app");
+        let slots = root.join(".local/share/sharex/updater");
+        std::fs::create_dir_all(&app).expect("the app folder");
+        std::fs::create_dir_all(slots.join("slot_a")).expect("the slot");
+        let slots = slots.canonicalize().expect("a real path");
+        let executable = slots.join("slot_a/sharexcli");
+        std::fs::write(app.join("sharex-launcher"), b"launcher").expect("the launcher");
+        std::fs::write(app.join("slot-root"), format!("{}\n", slots.display())).expect("the slot root");
+        assert_eq!(recorded_launcher(&executable), None);
+        std::fs::write(slots.join("launcher-path"), format!("{}\n", app.join("sharex-launcher").display()))
+            .expect("the record");
+        assert_eq!(recorded_launcher(&executable), Some(app.join("sharex-launcher")));
+        // A record that points at an install with other slots is not used.
+        std::fs::write(app.join("slot-root"), format!("{}\n", app.display())).expect("another slot root");
+        assert_eq!(recorded_launcher(&executable), None);
         std::fs::remove_dir_all(&root).ok();
     }
 

@@ -139,7 +139,7 @@ remove_slots() {
       *) echo "Refusing to clear the unexpected slot folder '$root'" >&2; exit 1 ;;
     esac
     rm -rf "$root/slot_a" "$root/slot_b" "$root"/.old-*
-    rm -f "$root/slots.json" "$root/running.lock" "$root/running.slot" "$root/restart.lock"
+    rm -f "$root/slots.json" "$root/running.lock" "$root/running.slot" "$root/restart.lock" "$root/launcher-path"
     [ "$root" = "$app_dir" ] || rmdir "$root" 2>/dev/null || true
   done
 }
@@ -371,6 +371,8 @@ if $use_slots; then
   mkdir -p -m 700 "$slot_root"
   chmod go-w "$slot_root"
   printf '%s\n' "$slot_root" > "$app_dir/slot-root"
+  # And the way back: sharexcli run straight from a slot finds the launcher, and so the settings, with it.
+  printf '%s\n' "$app_dir/sharex-launcher" > "$slot_root/launcher-path"
   cp -a "$source_app" "$slot_root/slot_a"
   chmod +x "$slot_root/slot_a/sharex"
   ln -sf "$app_dir/sharex-launcher" "$bin_link"
