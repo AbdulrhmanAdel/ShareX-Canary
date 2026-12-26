@@ -326,11 +326,30 @@ fn secrets_of(context: &Context, instance: Option<&DestinationInstance>) -> Vec<
         .unwrap_or_default()
 }
 
+/// A credential shorter than this counts only where it stands alone, or it would match inside ordinary words.
+const SHORT_SECRET: usize = 4;
+
+/// Where `secret` is in `text`.
+fn secret_positions<'a>(text: &'a str, secret: &'a str) -> impl Iterator<Item = usize> + 'a {
+    let alone = move |at: usize| {
+        !text[..at].chars().next_back().is_some_and(char::is_alphanumeric)
+            && !text[at + secret.len()..].chars().next().is_some_and(char::is_alphanumeric)
+    };
+    text.match_indices(secret).map(|(at, _)| at).filter(move |&at| secret.len() >= SHORT_SECRET || alone(at))
+}
+
 fn redact(text: &str, secrets: &[String]) -> String {
-    secrets
-        .iter()
-        .filter(|s| s.len() >= 4)
-        .fold(text.to_string(), |text, secret| text.replace(secret.as_str(), "<redacted>"))
+    secrets.iter().filter(|s| !s.is_empty()).fold(text.to_string(), |text, secret| {
+        let mut out = String::new();
+        let mut done = 0;
+        for at in secret_positions(&text, secret) {
+            out.push_str(&text[done..at]);
+            out.push_str("<redacted>");
+            done = at + secret.len();
+        }
+        out.push_str(&text[done..]);
+        out
+    })
 }
 
 /// Every credential an upload to `uploader` can use: the instance's own and those of the account behind it.
@@ -348,8 +367,9 @@ fn credentials_of(context: &Context, uploader: &str, instance: Option<&Destinati
 
 /// Whether `link` holds one of `secrets`, as it is or percent-encoded.
 fn shows_secret(link: &str, secrets: &[String]) -> bool {
-    let decoded = url_decode(link);
-    secrets.iter().filter(|s| s.len() >= 4).any(|s| link.contains(s.as_str()) || decoded.contains(s.as_str()))
+    // A `+` is a plus in a path and a space in a query, so the link is read both ways.
+    let forms = [link.to_string(), url_decode(&link.replace('+', "%2B")), url_decode(link)];
+    secrets.iter().filter(|s| !s.is_empty()).any(|s| forms.iter().any(|f| secret_positions(f, s).next().is_some()))
 }
 
 fn file_name_of(path: &str) -> Option<String> {
@@ -500,6 +520,10 @@ fn upload(args: &Args, emitter: &Arc<Emitter>) -> Result<Report, Failure> {
     let result = ops::upload(&context, &table, &name, data, kind, explicit.as_ref());
     // Again: the upload can have refreshed a token.
     secrets.extend(credentials_of(&context, account, instance));
+    // A built-in account's refreshed token is saved to disk, not into the settings read at the start.
+    if let Some(refreshed) = &result.refreshed_oauth {
+        secrets.extend([refreshed.token.access_token.clone(), refreshed.token.refresh_token.clone()]);
+    }
     if !result.errors.is_empty() {
         let message = redact(&result.errors_text(), &secrets);
         return Err(Failure::failed(upload_error_code(&message), message));
@@ -1177,4 +1201,22 @@ fn doctor(args: &Args) -> Result<Report, Failure> {
         1
     };
     Ok(Report { text: lines.join("\n"), json: out, exit })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_are_checked_for_short_and_encoded_credentials() {
+        let secrets = |s: &str| vec![s.to_string()];
+        for link in ["https://x.test/abc", "https://x.test/abc.md", "https://x.test/f?k=abc", "https://x.test/%61bc"] {
+            assert!(shows_secret(link, &secrets("abc")), "{link}");
+        }
+        assert!(!shows_secret("https://x.test/abcdef", &secrets("abc")));
+        assert!(shows_secret("https://x.test/a+b%20key", &secrets("a+b key")));
+        assert!(shows_secret("https://x.test/f?k=my+key", &secrets("my key")));
+        assert!(!shows_secret("https://x.test/abc", &secrets("")));
+        assert_eq!(redact("key abc, not abcdef", &secrets("abc")), "key <redacted>, not abcdef");
+    }
 }
