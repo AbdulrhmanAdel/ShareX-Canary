@@ -334,43 +334,25 @@ mod tests {
         assert_eq!(grouped, COMPONENTS.len());
     }
 
+    /// The whole text is known from what goes in, so nothing about the machine can slip in.
     #[test]
-    fn the_report_holds_no_personal_data() {
-        let runtime = Runtime::read();
-        let text = report("ShareX Canary 0.0.0", &runtime);
-        assert!(text.contains(&format!(
-            "NSH {NSH_VERSION} (ShareX fork, {})",
-            nsh_short_commit()
-        )));
-        assert!(text.contains("FFmpeg: ") && text.contains("Display: "));
-        let mut personal: Vec<String> = [
-            "HOME",
-            "USERPROFILE",
-            "USER",
-            "USERNAME",
-            "LOGNAME",
-            "HOSTNAME",
-            "COMPUTERNAME",
-        ]
-        .iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .collect();
-        personal.push(
-            std::fs::read_to_string("/etc/hostname")
-                .unwrap_or_default()
-                .trim()
-                .to_owned(),
-        );
-        // Short names and CI's `root` or `runner` can be part of ordinary words.
-        for value in personal
-            .iter()
-            .filter(|v| v.len() > 3 && !["root", "runner"].contains(&v.as_str()))
-        {
-            assert!(!text.contains(value.as_str()), "the report holds {value}");
-        }
-        assert!(
-            !text.contains('\\') && !text.contains("/home") && !text.contains("/Users"),
-            "{text}"
+    fn the_report_holds_only_what_it_is_given() {
+        let runtime = Runtime {
+            gtk: Some("4.0.0".into()),
+            ffmpeg: Library::Loaded("9.0".into()),
+            onnx: Library::NotFound,
+            sqlite: "3.0.0",
+            os: "Testland 1, kernel 1.2.3, x86_64".into(),
+            display: "Wayland",
+        };
+        assert_eq!(
+            report("ShareX Canary 0.0.0", &runtime),
+            format!(
+                "ShareX Canary 0.0.0\nNSH {NSH_VERSION} (ShareX fork, {})\nGTK 4.0.0\nFFmpeg: 9.0\n\
+                 ONNX Runtime: not found\nSQLite 3.0.0\nRust {RUSTC_VERSION}\n\
+                 OS: Testland 1, kernel 1.2.3, x86_64\nDisplay: Wayland",
+                nsh_short_commit()
+            )
         );
     }
 
