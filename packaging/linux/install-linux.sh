@@ -17,7 +17,7 @@ Usage: install-linux.sh [options]
 
 Options:
   --package <dir>        Create ShareX-<version>-linux-<arch>.tar.gz in <dir>
-  --prebuilt-dir <dir>   Use prebuilt sharex, sharex-trigger, sharex-native-messaging-host, and Models/ from <dir>
+  --prebuilt-dir <dir>   Use prebuilt sharex, sharex-trigger, sharexcli, sharex-native-messaging-host, and Models/ from <dir>
   --version <X.Y.Z>      Override version (default: [workspace.package] version in Cargo.toml)
   --arch <x64|arm64>     Override target architecture label (default: from uname -m)
   --uninstall            Uninstall ShareX from PREFIX
@@ -37,6 +37,7 @@ esac
 old_slot_root="$(cat "$app_dir/slot-root" 2>/dev/null || true)"
 bin_link="$prefix/bin/sharex"
 trigger_link="$prefix/bin/sharex-trigger"
+cli_link="$prefix/bin/sharexcli"
 desktop_file="$prefix/share/applications/sharex.desktop"
 icon_file="$prefix/share/icons/hicolor/256x256/apps/sharex.png"
 license_file="$prefix/share/licenses/sharex/LICENSE.txt"
@@ -180,7 +181,7 @@ if [ $do_uninstall -eq 1 ]; then
   stop_running
   remove_slots
   rm -rf "$app_dir"
-  rm -f "$bin_link" "$trigger_link" "$desktop_file" "$icon_file" "$license_file"
+  rm -f "$bin_link" "$trigger_link" "$cli_link" "$desktop_file" "$icon_file" "$license_file"
   user_manifest_folders | while read -r family folder; do
     manifest="$folder/$(manifest_name "$family")"
     [ -f "$manifest" ] && grep -qsF "\"$browser_host\"" "$manifest" && rm -f "$manifest"
@@ -217,20 +218,22 @@ else
     [ -x "$prebuilt_dir/sharex" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharex" >&2; exit 1; }
     [ -x "$prebuilt_dir/sharex-launcher" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharex-launcher" >&2; exit 1; }
     [ -x "$prebuilt_dir/sharex-trigger" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharex-trigger" >&2; exit 1; }
+    [ -x "$prebuilt_dir/sharexcli" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharexcli" >&2; exit 1; }
     [ -x "$prebuilt_dir/sharex-native-messaging-host" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharex-native-messaging-host" >&2; exit 1; }
     build_out="$prebuilt_dir"
   else
     command -v cargo >/dev/null || { echo "cargo is required to build from source." >&2; exit 1; }
     echo "Building ShareX ($rid, profile=dist)..."
-    cargo build --manifest-path "$repo/Cargo.toml" --profile dist -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
+    cargo build --manifest-path "$repo/Cargo.toml" --profile dist -p sharex -p sharex-launcher -p sharex-trigger -p sharexcli -p sharex-native-messaging-host --locked
     build_out="$repo/target/dist"
   fi
 
   mkdir -p "$staging/app"
   cp -a "$build_out/sharex" "$staging/app/sharex"
   cp -a "$build_out/sharex-trigger" "$staging/app/sharex-trigger"
+  cp -a "$build_out/sharexcli" "$staging/app/sharexcli"
   cp -a "$build_out/sharex-native-messaging-host" "$staging/app/sharex-native-messaging-host"
-  chmod +x "$staging/app/sharex" "$staging/app/sharex-trigger" "$staging/app/sharex-native-messaging-host"
+  chmod +x "$staging/app/sharex" "$staging/app/sharex-trigger" "$staging/app/sharexcli" "$staging/app/sharex-native-messaging-host"
   cp -a "$repo/crates/sharex-native-messaging-host/assets/host-manifest-chrome.json" "$staging/app/host-manifest-chrome.json"
   cp -a "$repo/crates/sharex-native-messaging-host/assets/host-manifest-firefox.json" "$staging/app/host-manifest-firefox.json"
   # ONNX Runtime for OCR and the Background remover, put next to the executables by sharex-onnx's build script.
@@ -360,9 +363,9 @@ if $use_slots; then
   # Next to the launcher: what other programs start by a path that must not change with the slot.
   mkdir -p "$app_dir"
   cp -a "$source_launcher" "$app_dir/sharex-launcher"
-  cp -a "$source_app/sharex-trigger" "$source_app/sharex-native-messaging-host" "$app_dir/"
+  cp -a "$source_app/sharex-trigger" "$source_app/sharexcli" "$source_app/sharex-native-messaging-host" "$app_dir/"
   cp -a "$source_app/host-manifest-chrome.json" "$source_app/host-manifest-firefox.json" "$app_dir/"
-  chmod +x "$app_dir/sharex-launcher" "$app_dir/sharex-trigger" "$app_dir/sharex-native-messaging-host"
+  chmod +x "$app_dir/sharex-launcher" "$app_dir/sharex-trigger" "$app_dir/sharexcli" "$app_dir/sharex-native-messaging-host"
   # Startup entries and compositor key bindings of an earlier install start app/sharex.
   ln -s sharex-launcher "$app_dir/sharex"
   mkdir -p -m 700 "$slot_root"
@@ -373,13 +376,14 @@ if $use_slots; then
   ln -sf "$app_dir/sharex-launcher" "$bin_link"
 else
   cp -a "$source_app" "$destdir$app_dir"
-  chmod +x "$destdir$app_dir/sharex" "$destdir$app_dir/sharex-trigger" "$destdir$app_dir/sharex-native-messaging-host"
+  chmod +x "$destdir$app_dir/sharex" "$destdir$app_dir/sharex-trigger" "$destdir$app_dir/sharexcli" "$destdir$app_dir/sharex-native-messaging-host"
   if [ -f "$destdir$app_dir/ffmpeg" ]; then
     chmod +x "$destdir$app_dir/ffmpeg"
   fi
   ln -sf "$app_dir/sharex" "$destdir$bin_link"
 fi
 ln -sf "$app_dir/sharex-trigger" "$destdir$trigger_link"
+ln -sf "$app_dir/sharexcli" "$destdir$cli_link"
 cp -a "$icon_source" "$destdir$icon_file"
 [ -f "$license_source" ] && cp -a "$license_source" "$destdir$license_file"
 

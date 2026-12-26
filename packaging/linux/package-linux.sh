@@ -65,10 +65,11 @@ mkdir -p "$appdir"
 cp -a "$staging/root/usr" "$appdir/usr"
 [ -x "$appdir/usr/lib/sharex/app/ffmpeg" ] || { echo "Missing bundled ffmpeg in tarball for AppImage" >&2; exit 1; }
 [ -f "$appdir/usr/lib/sharex/app/Licenses/FFmpeg_license.txt" ] || { echo "Missing bundled FFmpeg_license.txt in tarball for AppImage" >&2; exit 1; }
-rm -f "$appdir/usr/bin/sharex" "$appdir/usr/bin/sharex-trigger"
+rm -f "$appdir/usr/bin/sharex" "$appdir/usr/bin/sharex-trigger" "$appdir/usr/bin/sharexcli"
 rm -rf "$appdir/usr/lib/mozilla"
 ln -s ../lib/sharex/app/sharex "$appdir/usr/bin/sharex"
 ln -s ../lib/sharex/app/sharex-trigger "$appdir/usr/bin/sharex-trigger"
+ln -s ../lib/sharex/app/sharexcli "$appdir/usr/bin/sharexcli"
 sed 's|/usr/bin/sharex|sharex|' "$staging/root/usr/share/applications/sharex.desktop" >"$appdir/sharex.desktop"
 cp -a "$staging/root/usr/share/icons/hicolor/256x256/apps/sharex.png" "$appdir/sharex.png"
 ln -s sharex.png "$appdir/.DirIcon"
@@ -82,6 +83,10 @@ fi
 if [ "${1:-}" = "--trigger" ]; then
   shift
   exec "$here/usr/lib/sharex/app/sharex-trigger" "$@"
+fi
+if [ "${1:-}" = "--cli" ]; then
+  shift
+  exec "$here/usr/lib/sharex/app/sharexcli" "$@"
 fi
 exec "$here/usr/lib/sharex/app/sharex" "$@"
 APPRUN
@@ -124,6 +129,8 @@ contents:
     type: symlink
   - src: /usr/lib/sharex/app/sharex-trigger
     dst: /usr/bin/sharex-trigger
+  - src: /usr/lib/sharex/app/sharexcli
+    dst: /usr/bin/sharexcli
     type: symlink
   - src: $staging/root/usr/share/applications/sharex.desktop
     dst: /usr/share/applications/sharex.desktop
