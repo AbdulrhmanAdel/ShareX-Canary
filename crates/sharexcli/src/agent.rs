@@ -15,7 +15,7 @@ use sharex_uploaders::instance_secrets::{
 use sharex_uploaders::instance_validate::validate_target_config;
 use sharex_uploaders::instances::DestinationInstance;
 use sharex_uploaders::oauth::secrets::{SecretError, SecretStore};
-use sharex_uploaders::routes::{FileTypeRouteTable, RouteOutcome, RouteTarget};
+use sharex_uploaders::routes::{FileTypeRouteTable, RouteOutcome, RouteStore, RouteTarget};
 use sharex_uploaders::url::url_decode;
 use sharex_uploaders::{DataKind, UploaderService};
 use std::ffi::OsString;
@@ -648,8 +648,16 @@ fn change<R>(
     context: &Context,
     f: impl FnOnce(&mut FileTypeRouteTable, &dyn SecretStore) -> Result<R, String>,
 ) -> Result<R, Failure> {
-    let journal = Journal { store: &context.secrets, before: Mutex::new(Vec::new()) };
-    context.routes.update_or_undo(|t| f(t, &journal), || journal.undo()).map_err(store_failure)
+    change_in(&context.routes, &context.secrets, f).map_err(store_failure)
+}
+
+fn change_in<R>(
+    routes: &RouteStore,
+    secrets: &dyn SecretStore,
+    f: impl FnOnce(&mut FileTypeRouteTable, &dyn SecretStore) -> Result<R, String>,
+) -> Result<R, String> {
+    let journal = Journal { store: secrets, before: Mutex::new(Vec::new()) };
+    routes.update_or_undo(|t| f(t, &journal), || journal.undo())
 }
 
 /// The `--set` and `--secret-stdin` options of `instance add|set`, checked against what the instance has.
@@ -1206,6 +1214,26 @@ fn doctor(args: &Args) -> Result<Report, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    #[derive(Default)]
+    struct MemoryStore(Mutex<BTreeMap<String, String>>);
+
+    impl SecretStore for MemoryStore {
+        fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
+            Ok(self.0.lock().expect("lock").get(key).cloned())
+        }
+
+        fn set(&self, key: &str, value: &str) -> Result<(), SecretError> {
+            self.0.lock().expect("lock").insert(key.to_string(), value.to_string());
+            Ok(())
+        }
+
+        fn delete(&self, key: &str) -> Result<(), SecretError> {
+            self.0.lock().expect("lock").remove(key);
+            Ok(())
+        }
+    }
 
     #[test]
     fn links_are_checked_for_short_and_encoded_credentials() {
@@ -1218,5 +1246,27 @@ mod tests {
         assert!(shows_secret("https://x.test/f?k=my+key", &secrets("my key")));
         assert!(!shows_secret("https://x.test/abc", &secrets("")));
         assert_eq!(redact("key abc, not abcdef", &secrets("abc")), "key <redacted>, not abcdef");
+    }
+
+    #[test]
+    fn a_route_write_that_fails_puts_the_secrets_back() {
+        let folder = std::env::temp_dir().join(format!("sharexcli-undo-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        let path = folder.join("FileTypeRoutes.json");
+        let routes = RouteStore::load(&path, false);
+        let store = MemoryStore::default();
+        store.set("kept", "old").expect("set");
+
+        let result = change_in(&routes, &store, |_, secrets| {
+            secrets.set("kept", "new").map_err(|e| e.to_string())?;
+            secrets.set("added", "new").map_err(|e| e.to_string())?;
+            // A folder where the route file goes, put there after the file was read: only its replacement fails.
+            let _ = std::fs::remove_file(&path);
+            std::fs::create_dir(&path).map_err(|e| e.to_string())
+        });
+
+        assert!(result.is_err());
+        assert_eq!(*store.0.lock().expect("lock"), BTreeMap::from([("kept".to_string(), "old".to_string())]));
+        std::fs::remove_dir_all(&folder).expect("removed");
     }
 }
