@@ -259,7 +259,9 @@ mod tests {
     fn locked(name: &str) -> (String, String) {
         let lock =
             std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"))
-                .unwrap();
+                .unwrap()
+                // A Windows checkout can have CRLF line endings.
+                .replace("\r\n", "\n");
         let block = lock
             .split("[[package]]")
             .find(|b| b.contains(&format!("\nname = \"{name}\"\n")))
