@@ -46,22 +46,30 @@ pub fn matching(group: Group, filter: &str) -> impl Iterator<Item = (&'static st
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Library {
     Loaded(String),
+    /// Not loaded, and whether it is there has not been looked up yet.
+    Checking,
     NotLoaded,
     NotFound,
 }
 
 impl Library {
-    fn new(version: Option<String>, available: impl FnOnce() -> bool) -> Self {
-        match version {
-            Some(version) => Self::Loaded(version),
-            None if available() => Self::NotLoaded,
-            None => Self::NotFound,
+    fn loaded(version: Option<String>) -> Self {
+        version.map_or(Self::Checking, Self::Loaded)
+    }
+
+    /// Settles `Checking`. `available` may look at files, which can wait on a slow disk.
+    fn checked(self, available: impl FnOnce() -> bool) -> Self {
+        match self {
+            Self::Checking if available() => Self::NotLoaded,
+            Self::Checking => Self::NotFound,
+            known => known,
         }
     }
 
     fn report(&self) -> &str {
         match self {
             Self::Loaded(version) => version,
+            Self::Checking => "not checked yet",
             Self::NotLoaded => "not loaded",
             Self::NotFound => "not found",
         }
@@ -81,18 +89,23 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    /// What is known without touching the disk for optional libraries. Call on the UI thread: it asks GTK.
     pub fn read() -> Self {
         Self {
             gtk: gtk_version(),
-            ffmpeg: Library::new(
-                sharex_ffmpeg::loaded_version(),
-                sharex_ffmpeg::may_be_available,
-            ),
-            onnx: Library::new(sharex_onnx::loaded_version(), sharex_onnx::library_present),
+            ffmpeg: Library::loaded(sharex_ffmpeg::loaded_version()),
+            onnx: Library::loaded(sharex_onnx::loaded_version()),
             sqlite: sharex_history::sqlite_version(),
             os: os_name(),
             display: display_backend(),
         }
+    }
+
+    /// Looks for the libraries that are not loaded. Run off the UI thread.
+    pub fn check_libraries(mut self) -> Self {
+        self.ffmpeg = self.ffmpeg.checked(sharex_ffmpeg::may_be_available);
+        self.onnx = self.onnx.checked(sharex_onnx::library_present);
+        self
     }
 }
 
@@ -364,12 +377,11 @@ mod tests {
 
     #[test]
     fn a_library_is_loaded_not_loaded_or_not_found() {
-        assert_eq!(
-            Library::new(Some("1.2".into()), || false),
-            Library::Loaded("1.2".into())
-        );
-        assert_eq!(Library::new(None, || true), Library::NotLoaded);
-        assert_eq!(Library::new(None, || false), Library::NotFound);
+        let loaded = Library::loaded(Some("1.2".into()));
+        assert_eq!(loaded.checked(|| false), Library::Loaded("1.2".into()));
+        assert_eq!(Library::loaded(None), Library::Checking);
+        assert_eq!(Library::loaded(None).checked(|| true), Library::NotLoaded);
+        assert_eq!(Library::loaded(None).checked(|| false), Library::NotFound);
     }
 
     #[test]

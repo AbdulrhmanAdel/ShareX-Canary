@@ -289,6 +289,8 @@ fn about_build_details_stay_inside_the_right_pane_closed_and_open() {
             assert_inside(&mut app, selector);
         }
         assert!(app.screen().layout("id:about-component-list").unwrap().is_none(), "the full list starts closed");
+        // FFmpeg is not loaded in tests; the look for its files finishes off the UI thread.
+        app.wait_for(tr(m::AboutWindow_NotLoaded)).unwrap();
 
         app.press(toggle).unwrap();
         app.wait_for("id:about-component-list").unwrap();

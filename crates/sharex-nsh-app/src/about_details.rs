@@ -81,6 +81,7 @@ fn row(
 fn library_text(library: &Library) -> SharedString {
     match library {
         Library::Loaded(version) => version.clone().into(),
+        Library::Checking => "\u{2026}".into(),
         Library::NotLoaded => tr(m::AboutWindow_NotLoaded).into(),
         Library::NotFound => tr(m::AboutWindow_NotFound).into(),
     }
@@ -230,8 +231,13 @@ fn component_list(t: ShareXTheme, filter: Signal<String>) -> impl IntoElement {
 pub(crate) fn build_details(store: AppStore, title: String) -> impl IntoElement {
     let t = store.theme;
     // Read once each time About opens. Nothing here loads a library.
-    let runtime = Runtime::read();
-    let report = components::report(&title, &runtime);
+    let first = Runtime::read();
+    let runtime = signal(first.clone());
+    spawn(async move {
+        if let Ok(checked) = blocking(move || first.check_libraries()).await {
+            runtime.set(checked);
+        }
+    });
     let open = signal(false);
     let copied = signal(false);
     let filter = signal(String::new());
@@ -241,7 +247,7 @@ pub(crate) fn build_details(store: AppStore, title: String) -> impl IntoElement 
         .mb(px(14.0))
         .child(dynamic(move || {
             let _ = t.language.get();
-            summary(store, runtime.clone())
+            summary(store, runtime.get())
         }))
         .child(
             view()
@@ -275,9 +281,12 @@ pub(crate) fn build_details(store: AppStore, title: String) -> impl IntoElement 
                         SharedString::from(tr(key))
                     },
                     ActionVariant::Secondary,
-                    move || match crate::tool_windows::copy_text_to_clipboard(report.clone()) {
-                        Ok(()) => copied.set(true),
-                        Err(error) => store.status_line.set(error),
+                    move || {
+                        let report = components::report(&title, &runtime.get_untracked());
+                        match crate::tool_windows::copy_text_to_clipboard(report) {
+                            Ok(()) => copied.set(true),
+                            Err(error) => store.status_line.set(error),
+                        }
                     },
                 )),
         )
