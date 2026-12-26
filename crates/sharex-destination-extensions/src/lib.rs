@@ -28,6 +28,7 @@ const HOST_BOOTSTRAP_JS: &str = include_str!("host_bootstrap.js");
 /// Built-in first-party NSH destination extensions shipped with ShareX-Canary.
 const BUNDLED_UGUU_JS: &str = include_str!("../../../extensions/destinations/uguu/index.js");
 const BUNDLED_HASTEBIN_JS: &str = include_str!("../../../extensions/destinations/hastebin/index.js");
+const BUNDLED_KOVAFORGE_JS: &str = include_str!("../../../extensions/destinations/kovaforge/index.js");
 
 /// Maximum byte size for populating `ctx.file.textContent` for text uploaders (1 MiB).
 const MAX_TEXT_INLINE_BYTES: usize = 1024 * 1024;
@@ -398,7 +399,14 @@ pub fn bundled_extensions() -> Vec<LaunchedExtension> {
     hastebin.api = nsh_engine::package::ApiVersion::new(1, 0);
     hastebin.code = BundleCode::Source(BUNDLED_HASTEBIN_JS.to_owned());
 
-    vec![uguu, hastebin]
+    let mut kovaforge = LaunchedExtension::default();
+    kovaforge.id = "com.getsharex.dest.kovaforge".to_owned();
+    kovaforge.version = "1.0.0".to_owned();
+    kovaforge.build = 1;
+    kovaforge.api = nsh_engine::package::ApiVersion::new(1, 0);
+    kovaforge.code = BundleCode::Source(BUNDLED_KOVAFORGE_JS.to_owned());
+
+    vec![uguu, hastebin, kovaforge]
 }
 
 /// Discovers unpacked directory extensions (`<dir>/<ext>/nsh.json` + entry JS) for local dev/testing.
@@ -694,7 +702,7 @@ mod tests {
         rt.install_global();
 
         let activations = rt.activations();
-        assert_eq!(activations.len(), 2);
+        assert_eq!(activations.len(), 3);
         assert!(activations.iter().all(|a| a.ok), "activations: {activations:?}");
 
         let providers = sharex_uploaders::extensions::list_providers();
