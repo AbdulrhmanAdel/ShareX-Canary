@@ -6,7 +6,7 @@
 //!   21px centered product/version title, automatic update status (checking / downloading /
 //!   "Restart to Update..." once silently staged / notify-only link / up to date / failed),
 //!   and 12px centered copyright pinned at the bottom.
-//! - Right scrollable panel: vertically and horizontally centered Team and Links sections
+//! - Right scrollable panel: a centered column with the build details (`about_details`), then Team and Links
 //!   with 180px labels and clickable underlined HTTPS URLs.
 
 use std::time::Duration;
@@ -368,55 +368,59 @@ fn sections_panel(store: AppStore) -> impl IntoElement {
             nsh_core::element::scroll()
                 .flex_1()
                 .size_full()
-                .child(dynamic(move || {
-                    let _ = t.language.get();
-                    let mut list = view().flex_col();
-                    for section in sections() {
-                        let mut sec = view().flex_col().mr(px(8.0)).mb(px(14.0)).child(
-                            text(section.title)
-                                .mt(px(8.0))
-                                .mb(px(4.0))
-                                .text_size(px(17.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || t.text_secondary()),
-                        );
-                        for item in section.items {
-                            let url = item.url;
-                            sec = sec.child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .my(px(2.0))
-                                    .child(
-                                        view().w(px(180.0)).flex_none().child(
-                                            text(item.label)
-                                                .text_size(px(13.0))
-                                                .font_weight(FontWeight::NORMAL)
-                                                .text_color(move || t.text_secondary()),
-                                        ),
-                                    )
-                                    .child(
-                                        view()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .overflow_hidden()
-                                            .flex_row()
-                                            .child(clickable_link(t, url, move || {
-                                                store.open_external_url(url);
-                                            })),
-                                    ),
-                            );
-                        }
-                        list = list.child(sec);
-                    }
-                    view()
-                        .h_full()
-                        .w_full()
-                        .flex_col()
-                        .justify_center()
-                        .items_center()
-                        .child(list)
-                })),
+                .child(
+                    view().w_full().flex_col().items_center().child(
+                        view()
+                            .w_full()
+                            .max_w(px(560.0))
+                            .flex_col()
+                            .pr(px(8.0))
+                            .child(crate::about_details::build_details(store, current_product_title()))
+                            .child(dynamic(move || {
+                                let _ = t.language.get();
+                                let mut list = view().flex_col();
+                                for section in sections() {
+                                    let mut sec = view().flex_col().mr(px(8.0)).mb(px(14.0)).child(
+                                        text(section.title)
+                                            .mt(px(8.0))
+                                            .mb(px(4.0))
+                                            .text_size(px(17.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(move || t.text_secondary()),
+                                    );
+                                    for item in section.items {
+                                        let url = item.url;
+                                        sec = sec.child(
+                                            view()
+                                                .flex_row()
+                                                .items_center()
+                                                .my(px(2.0))
+                                                .child(
+                                                    view().w(px(180.0)).flex_none().child(
+                                                        text(item.label)
+                                                            .text_size(px(13.0))
+                                                            .font_weight(FontWeight::NORMAL)
+                                                            .text_color(move || t.text_secondary()),
+                                                    ),
+                                                )
+                                                .child(
+                                                    view()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .overflow_hidden()
+                                                        .flex_row()
+                                                        .child(clickable_link(t, url, move || {
+                                                            store.open_external_url(url);
+                                                        })),
+                                                ),
+                                        );
+                                    }
+                                    list = list.child(sec);
+                                }
+                                list
+                            })),
+                    ),
+                ),
         )
 }
 

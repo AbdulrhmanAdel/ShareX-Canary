@@ -263,3 +263,38 @@ fn destinations_flyout_keeps_long_headers_inside_bounds_without_overlap() {
         prev_bottom = Some(b.origin.y.0 + b.size.height.0);
     }
 }
+
+#[test]
+fn about_build_details_stay_inside_the_right_pane_closed_and_open() {
+    for (width, height) in [(960.0, 620.0), (760.0, 520.0)] {
+        let mut app = start_at(width, height);
+        app.press("role:button[About...]").unwrap();
+        app.wait_for("id:about-built-with").unwrap();
+        let panel = app.screen().layout("id:about-panel").unwrap().expect("About panel").bounds;
+        let assert_inside = |app: &mut Headless, selector: &str| {
+            let b = app
+                .screen()
+                .layout(selector)
+                .unwrap()
+                .unwrap_or_else(|| panic!("missing layout for {selector}"))
+                .bounds;
+            assert!(
+                b.size.width.0 > 0.0 && b.origin.x.0 >= panel.origin.x.0 - 1.0 && b.origin.x.0 + b.size.width.0 <= width + 1.0,
+                "{selector} is outside the About panel at {width}x{height}: {b:?}, panel={panel:?}"
+            );
+        };
+        let toggle = "role:button[/All components/]";
+        let copy = "role:button[Copy details]";
+        for selector in ["id:about-built-with", "id:about-nsh-commit", toggle, copy] {
+            assert_inside(&mut app, selector);
+        }
+        assert!(app.screen().layout("id:about-component-list").unwrap().is_none(), "the full list starts closed");
+
+        app.press(toggle).unwrap();
+        app.wait_for("id:about-component-list").unwrap();
+        assert_inside(&mut app, "id:about-component-list");
+        assert_inside(&mut app, "id:about-component-filter");
+        app.type_text("id:about-component-filter", "nsh-core").unwrap();
+        app.wait_for("nsh-core").unwrap();
+    }
+}

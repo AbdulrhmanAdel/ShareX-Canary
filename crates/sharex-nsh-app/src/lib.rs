@@ -3,7 +3,9 @@
 //! Pure-Rust NSH root (`nsh.json` `"root": "App"`). Components run once; reactive bindings update
 //! only the nodes whose signals changed.
 
+mod about_details;
 mod about_window;
+mod components;
 mod audio_editor;
 pub mod cli_dispatch;
 mod capture_service;
