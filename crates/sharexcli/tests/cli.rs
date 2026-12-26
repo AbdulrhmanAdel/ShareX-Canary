@@ -319,6 +319,13 @@ fn what_is_missing_is_not_configured() {
     assert!(fix.starts_with("sharexcli instance set KovaForge --secret-stdin apiToken"), "{fix}");
 
     sandbox.run_with(&["instance", "set", "KovaForge", "--secret-stdin", "apiToken"], TOKEN.as_bytes()).ok();
+    // The instance is ready and Markdown still has nowhere usable to go.
+    let run = sandbox.run(&["doctor", "--json"]);
+    assert_eq!(run.code, 3, "{}", run.stdout);
+    let out = run.json();
+    assert_eq!((out["ok"].as_bool(), out["markdown"]["ready"].as_bool()), (Some(false), Some(false)));
+    assert_eq!(out["markdown"]["fix"], "sharexcli route set md KovaForge --portable");
+    sandbox.run(&["route", "set", "md", "kovaforge"]).ok();
     let run = sandbox.run(&["doctor", "--json"]).ok();
     assert_eq!(run.json()["instances"][0]["ready"], true);
     assert_eq!(run.json()["settingsFolder"], sandbox.root.join("ShareX").to_str().expect("a path"));

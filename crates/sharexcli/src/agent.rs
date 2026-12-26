@@ -1031,13 +1031,18 @@ fn providers(args: &Args, sub: &str) -> Result<Report, Failure> {
     Ok(Report::ok(lines.join("\n"), json!({ "providers": list })))
 }
 
+/// `text` as one word of a shell command.
+fn shell_word(text: &str) -> String {
+    if text.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+        text.to_string()
+    } else {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    }
+}
+
 /// The command that would make an extension instance ready.
 fn fix_command(context: &Context, instance: &DestinationInstance) -> String {
-    let shown = if instance.name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
-        instance.name.clone()
-    } else {
-        format!("'{}'", instance.name.replace('\'', "'\\''"))
-    };
+    let shown = shell_word(&instance.name);
     let location = if context.paths.portable { " --portable" } else { "" };
     let Some(provider) = extensions::strip_ext_prefix(&instance.uploader).and_then(extensions::provider) else {
         return "Set the destination up in ShareX under Destination settings.".to_string();
@@ -1110,26 +1115,46 @@ fn doctor(args: &Args) -> Result<Report, Failure> {
     if table.instances.is_empty() {
         lines.push("No destination instances. For KovaForge: sharexcli instance add kovaforge".to_string());
     }
-    let none_configured = table.instances.is_empty();
+    // What would send Markdown to an instance that is ready now.
+    let route_fix = table
+        .instances
+        .iter()
+        .zip(&instances)
+        .find(|(i, report)| report["ready"] == true && i.uploader.ends_with("kovaforge"))
+        .map(|(i, _)| {
+            let location = if context.paths.portable { " --portable" } else { "" };
+            format!("sharexcli route set md {}{location}", shell_word(&i.name))
+        });
 
     // Where the usual agent upload, a Markdown file, would go.
     let kind = ops::data_kind_for(Path::new("notes.md"), &context.app_config, false);
     let markdown = match ops::resolve_route(&context, &table, "notes.md", kind, None) {
         RouteOutcome::Resolved(res) => {
             let ready = validate_target_config(&context.uploaders, &table, Some(&context.secrets), &res.target).is_ok();
+            let fix = if ready { None } else { route_fix.as_deref() };
             lines.push(format!(
                 "A .md upload goes to: {}{}",
                 res.target.display_name(),
                 if ready { "" } else { " (not ready)" }
             ));
-            // With no instance and no usable classic destination, nothing is configured.
-            all_ready &= ready || !none_configured;
-            json!({ "destination": res.target.display_name(), "target": res.target.canonical_target(), "ready": ready })
+            if let Some(fix) = fix {
+                lines.push(format!("  Fix: {fix}"));
+            }
+            all_ready &= ready;
+            json!({
+                "destination": res.target.display_name(),
+                "target": res.target.canonical_target(),
+                "ready": ready,
+                "fix": fix,
+            })
         }
         RouteOutcome::BrokenRoute { missing_target, .. } => {
             all_ready = false;
             lines.push(format!("A .md upload is refused: its route points to a missing '{missing_target}'."));
-            json!({ "destination": null, "target": missing_target, "ready": false })
+            if let Some(fix) = &route_fix {
+                lines.push(format!("  Fix: {fix}"));
+            }
+            json!({ "destination": null, "target": missing_target, "ready": false, "fix": route_fix })
         }
     };
 

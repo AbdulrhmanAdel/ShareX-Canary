@@ -92,7 +92,7 @@ An error with `--json` is an object with a message and a stable code:
 | 2 | Wrong usage |
 | 3 | Not configured |
 
-`doctor` exits 3 when an instance or the `.md` route is not ready, and 1 for any other problem.
+`doctor` exits 3 when an instance or the `.md` destination is not ready, and 1 for any other problem.
 
 ## Settings folder
 
