@@ -129,6 +129,7 @@ contents:
     type: symlink
   - src: /usr/lib/sharex/app/sharex-trigger
     dst: /usr/bin/sharex-trigger
+    type: symlink
   - src: /usr/lib/sharex/app/sharexcli
     dst: /usr/bin/sharexcli
     type: symlink
