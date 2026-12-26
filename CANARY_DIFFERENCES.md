@@ -2,7 +2,7 @@
 
 `ShareX-Canary` is our friendly bleeding-edge testbed for trying out new ShareX architecture and UX ideas, starting with Native Shell (NSH). It runs alongside `ShareX-GPUI` (on the `rust` branch), which is the GPUI release line where proven changes ship to users.
 
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 ## At a Glance
 
@@ -67,6 +67,10 @@
 - **Toast Window & Quiet Hotkey Failures** (`crates/sharex-nsh-app/src/notification.rs`, `desktop_integration.rs`):
   - *What changed:* Brings over ShareX-GPUI's toast window: it shows after plain screenshots as well as uploads, follows the placement, size, duration, fade and click settings, shows its buttons on hover (with a built-in Copy file path button while the saved file exists), and never takes keyboard focus. Dragging the file out of the toast is not ported. Hotkeys that cannot be registered are named in the status bar and marked red in the start window instead of opening an error window. Deleting a file on Windows now uses the Recycle Bin.
   - *How it feels:* Each capture is confirmed in the corner with its actions one click away, and a hotkey that another app holds no longer interrupts startup.
+
+- **`sharexcli` command line for scripts and agents** (`crates/sharexcli/`, `extensions/destinations/kovaforge/`, [docs/SHAREXCLI.md](docs/SHAREXCLI.md)):
+  - *What changed:* Added a console program that uploads files, text and stdin and manages destinations and routes, with `--json` output and stable exit codes, plus a bundled KovaForge Docs destination.
+  - *How it feels:* `sharexcli upload notes.md --json` returns a link without opening ShareX.
 
 ### In Review (Open PRs)
 

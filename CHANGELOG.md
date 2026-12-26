@@ -2,6 +2,14 @@
 
 All notable user-facing changes to ShareX Canary are documented here. Each release section is embedded directly into its GitHub Release description alongside the SHA-256 checksums.
 
+## Unreleased
+
+### Highlights
+
+- **`sharexcli` for scripts and agents:** A new command line program uploads files, text or piped input and manages destinations and routes, with JSON output and stable exit codes. See [docs/SHAREXCLI.md](docs/SHAREXCLI.md).
+- **KovaForge Docs destination:** Upload files, images and text to KovaForge Docs with an upload token.
+- **Extension destinations from the command line:** `sharex instance add` now accepts extension destinations such as `ext:com.getsharex.dest.uguu`.
+
 ## [ShareX 0.6.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.1) - 2026-12-25 {#v0.6.1}
 
 ### Highlights
