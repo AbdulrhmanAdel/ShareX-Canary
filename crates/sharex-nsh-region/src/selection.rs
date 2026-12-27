@@ -157,6 +157,18 @@ impl CaptureRegion {
         CaptureRegion { shape: self.shape, bounds: self.bounds.offset(dx, dy), points: self.points.iter().map(|(x, y)| (x + dx, y + dy)).collect() }
     }
 
+    /// The region moved and stretched into `bounds`; a freehand region's points follow.
+    pub fn fitted(&self, bounds: RectD) -> CaptureRegion {
+        let from = self.bounds;
+        let along = |v: f64, from: f64, size: f64, to: f64, new: f64| if size > 0.0 { to + (v - from) * new / size } else { to };
+        let points = self
+            .points
+            .iter()
+            .map(|&(x, y)| (along(x, from.x, from.width, bounds.x, bounds.width), along(y, from.y, from.height, bounds.y, bounds.height)))
+            .collect();
+        CaptureRegion { shape: self.shape, bounds, points }
+    }
+
     /// The region with `bounds` in place of its own. It does not clip: `RegionCapture::set_selection` does
     /// (`SetSelection`).
     pub fn with_bounds(&self, bounds: RectD) -> CaptureRegion {

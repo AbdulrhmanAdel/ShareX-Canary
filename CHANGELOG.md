@@ -5,6 +5,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 ## Unreleased
 
 - Fixed drawings made in the region capture overlay being lost when the capture is confirmed.
+- Fixed ellipse and freehand regions being shown and saved as rectangles: the outline and the image now follow the shape, transparent outside it.
 
 ## [ShareX 0.7.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.7.0) - 2026-12-27
 

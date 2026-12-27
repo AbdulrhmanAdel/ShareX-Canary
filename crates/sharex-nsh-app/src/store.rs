@@ -29,7 +29,8 @@ use sharex_l10n::{main as m, tr};
 use sharex_nsh_editor::EditorSession;
 use sharex_nsh_history::thumbs::ThumbService;
 use sharex_nsh_photo_editor::PhotoSession;
-use sharex_nsh_region::{RegionBackdrop, RegionOverlayOptions, RegionSelection};
+use sharex_nsh_region::selection::CaptureRegion;
+use sharex_nsh_region::{RegionBackdrop, RegionOverlayOptions, RegionSelection, mask_region};
 use sharex_nsh_ui::ShareXTheme;
 use sharex_uploaders::{
     UploadersConfig,
@@ -3207,7 +3208,14 @@ impl AppStore {
     }
 
     /// `drawn`: the selection's pixels with the overlay's drawings, used in place of a crop of the screenshot.
-    pub fn record_region_capture(&self, sel: RegionSelection, drawn: Option<RgbaImage>) {
+    pub fn record_region_capture(&self, sel: RegionSelection, drawn: Option<RgbaImage>, shape: Option<CaptureRegion>) {
+        // `drawn` is cut to its shape already; a crop made here is not.
+        let cut = |mut image: RgbaImage| {
+            if let Some(shape) = &shape {
+                mask_region(&mut image, shape);
+            }
+            image
+        };
         self.region_open.set(false);
         let scale = self
             .region_backdrop
@@ -3234,6 +3242,7 @@ impl AppStore {
         if let Some(cropped) = drawn.or_else(|| {
             self.pending_screenshot
                 .with(|slot| slot.as_ref().and_then(|shot| capture_service::crop_screenshot(shot, rect)))
+                .map(cut)
         }) {
             self.pending_screenshot.replace(None);
             self.record_captured_image_with_task(cropped, "Region", task, true);
@@ -3249,7 +3258,7 @@ impl AppStore {
             }
             if let Some(cropped) = capture_service::crop_screenshot(&shot, rect) {
                 self.pending_screenshot.replace(None);
-                self.record_captured_image_with_task(cropped, "Transparent", task, true);
+                self.record_captured_image_with_task(cut(cropped), "Transparent", task, true);
                 self.schedule_memory_reclaim();
                 return;
             }

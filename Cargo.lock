@@ -6314,6 +6314,7 @@ dependencies = [
  "sharex-nsh-ui",
  "sharex-render",
  "sharex-theme",
+ "tiny-skia",
 ]
 
 [[package]]

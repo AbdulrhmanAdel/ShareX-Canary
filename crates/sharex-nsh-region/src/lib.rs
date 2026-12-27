@@ -7,6 +7,7 @@
 use image::RgbaImage;
 use nsh_core::{
     Cursor, PointerEvents,
+    canvas::FillRule,
     color::hsla,
     desktop::{Display, WindowAttributes, WindowFrameStyle, WindowLevel, WindowMode},
     element::{
@@ -15,7 +16,7 @@ use nsh_core::{
         desktop::{displays, window as app_window},
         dynamic, set_timeout, when,
     },
-    geometry::{Bounds, Points, ScaledPixels, bounds, point, px, size},
+    geometry::{Bounds, Points, Radians, ScaledPixels, bounds, point, px, size},
     prelude::*,
 };
 use sharex_annotate::{
@@ -38,9 +39,11 @@ use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
 pub mod fps;
+mod mask;
 pub mod selection;
 
 use fps::FpsCounter;
+pub use mask::mask_region;
 use selection::{
     CaptureRegion, PointD, RectD, RegionShape, ResizeNode, normalize_magnifier_pixel_count,
     resize_magnifier, ruler_key_rect, ruler_text, ruler_ticks, selection_rect, uncovered_rects,
@@ -367,10 +370,12 @@ struct CopySource {
     backdrop: (u32, u32, std::sync::Arc<Vec<u8>>),
     annotations: Option<FlattenSnapshot>,
     crop: Option<PixelRect>,
+    /// The ellipse or freehand outline of the selection, in the pixels of the crop.
+    shape: Option<CaptureRegion>,
 }
 
 impl CopySource {
-    fn new(st: &AnnotState, backdrop: &RegionBackdrop, crop: Option<PixelRect>) -> Self {
+    fn new(st: &AnnotState, backdrop: &RegionBackdrop, crop: Option<PixelRect>, shape: Option<CaptureRegion>) -> Self {
         Self {
             backdrop: (
                 backdrop.pixel_width,
@@ -384,6 +389,7 @@ impl CopySource {
                 background_ratio: None,
             }),
             crop,
+            shape,
         }
     }
 
@@ -400,7 +406,11 @@ impl CopySource {
         };
         let x = r.x.max(0) as u32;
         let y = r.y.max(0) as u32;
-        image::imageops::crop_imm(&image, x, y, r.width, r.height).to_image()
+        let mut cropped = image::imageops::crop_imm(&image, x, y, r.width, r.height).to_image();
+        if let Some(shape) = &self.shape {
+            mask_region(&mut cropped, shape);
+        }
+        cropped
     }
 }
 
@@ -410,14 +420,26 @@ fn copy_source(
     st: &AnnotState,
     backdrop: Option<&RegionBackdrop>,
     selection: Option<RegionSelection>,
+    outline: Option<&CaptureRegion>,
     scale: f32,
 ) -> Option<CopySource> {
     let backdrop = backdrop?;
-    let crop = selection.filter(|s| s.large_enough()).map(|s| s.to_pixel_rect(scale));
+    let selection = selection.filter(|s| s.large_enough());
+    let crop = selection.map(|s| s.to_pixel_rect(scale));
     if crop.is_none() && !st.has_annotations() {
         return None;
     }
-    Some(CopySource::new(st, backdrop, crop))
+    let shape = selection.and_then(|s| shape_in_crop(outline, s, scale));
+    Some(CopySource::new(st, backdrop, crop, shape))
+}
+
+/// The outline of an ellipse or freehand selection in the pixels of its crop.
+fn shape_in_crop(outline: Option<&CaptureRegion>, sel: RegionSelection, scale: f32) -> Option<CaptureRegion> {
+    let crop = sel.to_pixel_rect(scale);
+    let scale = f64::from(scale);
+    let r = sel.to_rect_d();
+    let bounds = RectD::new(r.x * scale - f64::from(crop.x), r.y * scale - f64::from(crop.y), r.width * scale, r.height * scale);
+    outline.map(|outline| outline.fitted(bounds))
 }
 
 fn copy_button(theme: ShareXTheme, enabled: bool, on_press: impl Fn() + Copy + 'static) -> impl IntoElement {
@@ -451,6 +473,31 @@ fn copy_button(theme: ShareXTheme, enabled: bool, on_press: impl Fn() + Copy + '
                         .child(icon(ia::CLIPBOARD, 18.0)),
                 ),
         )
+}
+
+/// Adds the outline of an ellipse or freehand region to the painter's path.
+fn shape_path(painter: Painter, region: &CaptureRegion) -> Painter {
+    let at = |(x, y): PointD| point(px(x as f32), px(y as f32));
+    if region.shape == RegionShape::Ellipse {
+        let b = region.bounds;
+        let (cx, cy) = b.center();
+        return painter
+            .move_to(b.right() as f32, cy as f32)
+            .ellipse(
+                at((cx, cy)),
+                size(px(b.width as f32 / 2.0), px(b.height as f32 / 2.0)),
+                Radians(0.0),
+                Radians(0.0),
+                Radians(std::f32::consts::TAU),
+                false,
+            )
+            .close_path();
+    }
+    let mut painter = painter;
+    for (i, &(x, y)) in region.points.iter().enumerate() {
+        painter = if i == 0 { painter.move_to(x as f32, y as f32) } else { painter.line_to(x as f32, y as f32) };
+    }
+    painter.close_path()
 }
 
 fn drag_resize_handle(
@@ -794,7 +841,7 @@ pub fn region_overlay_window_with_options(
     open: Signal<bool>,
     backdrop: Signal<Option<RegionBackdrop>>,
     options: Signal<RegionOverlayOptions>,
-    on_confirm: impl Fn(RegionSelection, Option<RgbaImage>) + Copy + 'static,
+    on_confirm: impl Fn(RegionSelection, Option<RgbaImage>, Option<CaptureRegion>) + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     let drag_start = signal(Option::<(f32, f32)>::None);
@@ -825,6 +872,10 @@ pub fn region_overlay_window_with_options(
     let toast = signal(Option::<ToastNotification>::None);
     let copy_in_flight = signal(false);
 
+    // The ellipse or freehand shape the selection was made with; `None` for a rectangle. It is fitted to the
+    // selection when used, so moving and resizing need not touch it.
+    let outline = signal(None::<CaptureRegion>);
+
     // Copy leaves the overlay open and runs no after-capture tasks.
     let copy_region = move || {
         if copy_in_flight.get_untracked() || !options.with_untracked(offers_copy) {
@@ -835,7 +886,10 @@ pub fn region_overlay_window_with_options(
             annot_store.with(|c| {
                 c.borrow()
                     .as_ref()
-                    .and_then(|st| copy_source(st, b.as_ref(), selection.get_untracked(), scale))
+                    .and_then(|st| {
+                        let outline = outline.get_untracked();
+                        copy_source(st, b.as_ref(), selection.get_untracked(), outline.as_ref(), scale)
+                    })
             })
         });
         let Some(source) = source else {
@@ -917,6 +971,7 @@ pub fn region_overlay_window_with_options(
             popup.set(None);
             regions_sig.set(Vec::new());
             freehand_pts.set(Vec::new());
+            outline.set(None);
             toast.set(None);
             annot_ver.update(|v| *v += 1);
         } else if !is_open && init_flag.get_untracked() {
@@ -966,6 +1021,9 @@ pub fn region_overlay_window_with_options(
     let confirm_sel = move |sel: RegionSelection| {
         // Rendered before the drawings are dropped below. The app crops its own screenshot when there are none.
         let scale = scale_sig.get_untracked();
+        // A selection for something else, such as a screen recording, stays a rectangle.
+        let outline_now = outline.get_untracked().filter(|_| !options.get_untracked().select_only);
+        let shape = shape_in_crop(outline_now.as_ref(), sel, scale);
         let drawn = backdrop
             .with_untracked(|b| {
                 let b = b.as_ref()?;
@@ -973,7 +1031,7 @@ pub fn region_overlay_window_with_options(
                     c.borrow()
                         .as_ref()
                         .filter(|st| st.has_annotations())
-                        .map(|st| CopySource::new(st, b, Some(sel.to_pixel_rect(scale))))
+                        .map(|st| CopySource::new(st, b, Some(sel.to_pixel_rect(scale)), shape.clone()))
                 })
             })
             .map(CopySource::render);
@@ -990,7 +1048,7 @@ pub fn region_overlay_window_with_options(
                 st.clear_for_close();
             }
         });
-        on_confirm(sel, drawn);
+        on_confirm(sel, drawn, shape);
     };
 
     when(
@@ -1344,6 +1402,7 @@ pub fn region_overlay_window_with_options(
                                     ActionVariant::Primary,
                                     move || {
                                         let (vw, vh) = virtual_size.get_untracked();
+                                        outline.set(None);
                                         confirm_sel(RegionSelection {
                                             x: 0.0,
                                             y: 0.0,
@@ -1462,10 +1521,23 @@ pub fn region_overlay_window_with_options(
                             let local_sel =
                                 RegionSelection::from_rect_d(to_local(sel.to_rect_d()));
                             let b = local_sel.to_bounds();
-                            painter = painter
-                                .stroke_color(accent)
-                                .line_width(2.0)
-                                .stroke_rect(b);
+                            // A window under the pointer is outlined with the ellipse tool's shape.
+                            let shape = if selection.get().is_some() {
+                                outline.get()
+                            } else {
+                                (shape_sig.get() == RegionShape::Ellipse)
+                                    .then(|| CaptureRegion::new(RegionShape::Ellipse, RectD::default()))
+                            }
+                            .filter(|_| !opts.select_only)
+                            .map(|o| o.fitted(local_sel.to_rect_d()));
+                            painter = painter.stroke_color(accent).line_width(2.0);
+                            if let Some(shape) = &shape {
+                                painter = shape_path(painter.fill_color(dim).begin_path().rect(b), shape)
+                                    .fill_with(FillRule::EvenOdd);
+                                painter = shape_path(painter.begin_path(), shape).stroke();
+                            } else {
+                                painter = painter.stroke_rect(b);
+                            }
                             let ticks = ruler_ticks(local_sel.to_rect_d());
                             painter = painter.fill_color(accent);
                             for tk in ticks {
@@ -1476,7 +1548,8 @@ pub fn region_overlay_window_with_options(
                                     tk.height as f32,
                                 );
                             }
-                            for n in ResizeNode::ALL {
+                            let resizable = shape.is_none_or(|s| s.shape != RegionShape::Freehand);
+                            for n in ResizeNode::ALL.into_iter().filter(|_| resizable) {
                                 let p = n.position(&local_sel.to_rect_d());
                                 painter = painter.fill_color(accent).fill_rect(
                                     p.0 as f32 - 4.0,
@@ -2024,7 +2097,11 @@ pub fn region_overlay_window_with_options(
                             }
                             if let Some(sel) = selection.get_untracked() {
                                 let rd = sel.to_rect_d();
-                                if let Some(node) = drag_resize_handle(pt, rd, 8.0) {
+                                // A freehand shape can be moved but not resized, as in C# ShareX.
+                                let freehand = outline.with_untracked(|o| {
+                                    o.as_ref().is_some_and(|o| o.shape == RegionShape::Freehand)
+                                });
+                                if !freehand && let Some(node) = drag_resize_handle(pt, rd, 8.0) {
                                     active_resize.set(Some(node));
                                     drag_start.set(Some(pt));
                                     return;
@@ -2036,6 +2113,10 @@ pub fn region_overlay_window_with_options(
                             }
                             selection.set(None);
                             drag_start.set(Some(pt));
+                            outline.set(match shape_sig.get_untracked() {
+                                RegionShape::Rectangle => None,
+                                shape => Some(CaptureRegion::new(shape, RectD::default())),
+                            });
                             if shape_sig.get_untracked() == RegionShape::Freehand {
                                 freehand_pts.set(vec![(pt.0 as f64, pt.1 as f64)]);
                                 hovered_snap.set(None);
@@ -2106,6 +2187,7 @@ pub fn region_overlay_window_with_options(
                                     let cr = freehand_pts
                                         .with(|pts| CaptureRegion::freehand(pts.clone()));
                                     selection.set(Some(RegionSelection::from_rect_d(cr.bounds)));
+                                    outline.set(Some(cr));
                                 } else {
                                     let drag = RegionSelection::from_drag(start, pt);
                                     if drag.large_enough() || !drag.is_click_jitter() {
@@ -2161,13 +2243,31 @@ pub fn region_overlay_window_with_options(
                                     .detect_windows
                                     .then(|| snap_at(start).or_else(|| hovered_snap.get_untracked()))
                                     .flatten();
-                                let Some(sel) = RegionSelection::released(start, pt, snap) else {
+                                // A freehand region is what its path encloses; the path usually ends where it
+                                // started. A path too small to be one counts as a click.
+                                let freehand = outline
+                                    .get_untracked()
+                                    .filter(|o| o.shape == RegionShape::Freehand);
+                                let released = match freehand {
+                                    Some(path) if path.is_valid_selection() => {
+                                        Some(RegionSelection::from_rect_d(path.bounds))
+                                    }
+                                    Some(_) => {
+                                        outline.set(None);
+                                        RegionSelection::released(pt, pt, snap)
+                                    }
+                                    None => RegionSelection::released(start, pt, snap),
+                                };
+                                let Some(sel) = released else {
                                     selection.set(None);
                                     return;
                                 };
                                 if opts.multi_region_mode || opts.select_only || !opts.quick_capture {
                                     regions_sig.update(|rs| {
-                                        rs.push(CaptureRegion::new(shape_sig.get_untracked(), sel.to_rect_d()));
+                                        rs.push(outline.get_untracked().map_or_else(
+                                            || CaptureRegion::rectangle(sel.to_rect_d()),
+                                            |o| o.fitted(sel.to_rect_d()),
+                                        ));
                                     });
                                     selection.set(Some(sel));
                                 } else {
@@ -2214,7 +2314,7 @@ pub fn region_overlay_window(
     theme: ShareXTheme,
     open: Signal<bool>,
     backdrop: Signal<Option<RegionBackdrop>>,
-    on_confirm: impl Fn(RegionSelection, Option<RgbaImage>) + Copy + 'static,
+    on_confirm: impl Fn(RegionSelection, Option<RgbaImage>, Option<CaptureRegion>) + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     let default_opts = signal(RegionOverlayOptions::default());
@@ -2721,9 +2821,9 @@ mod tests {
         let backdrop = copy_backdrop();
         let selection = Some(RegionSelection { x: 10.0, y: 10.0, width: 50.0, height: 40.0 });
         let mut st = AnnotState::default();
-        assert!(copy_source(&st, Some(&backdrop), None, 1.0).is_none());
+        assert!(copy_source(&st, Some(&backdrop), None, None, 1.0).is_none());
 
-        let plain = copy_source(&st, Some(&backdrop), selection, 1.0).unwrap().render();
+        let plain = copy_source(&st, Some(&backdrop), selection, None, 1.0).unwrap().render();
         assert_eq!(plain.dimensions(), (50, 40));
         assert!(plain.pixels().all(|p| p.0 == [10, 20, 30, 255]));
 
@@ -2735,10 +2835,10 @@ mod tests {
         st.editor.release(AnnotPoint::new(40.0, 35.0), mods);
         assert!(st.has_annotations());
 
-        let drawn = copy_source(&st, Some(&backdrop), selection, 1.0).unwrap().render();
+        let drawn = copy_source(&st, Some(&backdrop), selection, None, 1.0).unwrap().render();
         assert_eq!(drawn.dimensions(), (50, 40));
         assert_ne!(drawn.as_raw(), plain.as_raw());
-        let whole = copy_source(&st, Some(&backdrop), None, 1.0).unwrap().render();
+        let whole = copy_source(&st, Some(&backdrop), None, None, 1.0).unwrap().render();
         assert_eq!(whole.dimensions(), (100, 80));
     }
 

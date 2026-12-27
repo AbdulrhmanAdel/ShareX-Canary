@@ -10,10 +10,14 @@ use nsh_core::geometry::{Points, Size, point};
 use nsh_core::prelude::*;
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
-use sharex_nsh_region::{RegionBackdrop, RegionOverlayOptions, region_overlay_window_with_options};
+use sharex_nsh_region::selection::CaptureRegion;
+use sharex_nsh_region::{
+    RegionBackdrop, RegionOverlayOptions, RegionSelection, mask_region, region_overlay_window_with_options,
+};
 use sharex_nsh_ui::ShareXTheme;
 
-/// What the last confirm handed over: the drawn pixels, if any.
+/// What the last confirm handed over: the drawn pixels, if any. A shaped region without drawings is the white
+/// screen cut to its shape, as the app cuts its crop.
 pub static CONFIRMED: Mutex<Option<Option<RgbaImage>>> = Mutex::new(None);
 
 #[component]
@@ -38,7 +42,15 @@ fn Harness() -> impl IntoElement {
         signal(true),
         backdrop,
         options,
-        |_, drawn| *CONFIRMED.lock().unwrap() = Some(drawn),
+        |sel: RegionSelection, drawn, shape: Option<CaptureRegion>| {
+            let image = drawn.or_else(|| {
+                let crop = sel.to_pixel_rect(1.0);
+                let mut white = RgbaImage::from_pixel(crop.width, crop.height, image::Rgba([255; 4]));
+                mask_region(&mut white, &shape?);
+                Some(white)
+            });
+            *CONFIRMED.lock().unwrap() = Some(image);
+        },
         || {},
     ))
 }
