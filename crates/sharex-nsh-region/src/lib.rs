@@ -370,6 +370,23 @@ struct CopySource {
 }
 
 impl CopySource {
+    fn new(st: &AnnotState, backdrop: &RegionBackdrop, crop: Option<PixelRect>) -> Self {
+        Self {
+            backdrop: (
+                backdrop.pixel_width,
+                backdrop.pixel_height,
+                std::sync::Arc::clone(&backdrop.raw_rgba),
+            ),
+            annotations: st.has_annotations().then(|| FlattenSnapshot {
+                document: st.editor.document.clone(),
+                options: st.editor.options.clone(),
+                background_open: false,
+                background_ratio: None,
+            }),
+            crop,
+        }
+    }
+
     fn render(self) -> RgbaImage {
         let image = match self.annotations {
             Some(snapshot) => flatten_snapshot(snapshot),
@@ -397,24 +414,10 @@ fn copy_source(
 ) -> Option<CopySource> {
     let backdrop = backdrop?;
     let crop = selection.filter(|s| s.large_enough()).map(|s| s.to_pixel_rect(scale));
-    let annotated = st.has_annotations();
-    if crop.is_none() && !annotated {
+    if crop.is_none() && !st.has_annotations() {
         return None;
     }
-    Some(CopySource {
-        backdrop: (
-            backdrop.pixel_width,
-            backdrop.pixel_height,
-            std::sync::Arc::clone(&backdrop.raw_rgba),
-        ),
-        annotations: annotated.then(|| FlattenSnapshot {
-            document: st.editor.document.clone(),
-            options: st.editor.options.clone(),
-            background_open: false,
-            background_ratio: None,
-        }),
-        crop,
-    })
+    Some(CopySource::new(st, backdrop, crop))
 }
 
 fn copy_button(theme: ShareXTheme, enabled: bool, on_press: impl Fn() + Copy + 'static) -> impl IntoElement {
@@ -783,13 +786,15 @@ fn build_monitor_surfaces(
 /// Fullscreen region overlay supporting customizable toolbar, shape modes, 8-handle resize,
 /// multi-region capture, magnifier wheel resize/zoom, ruler telemetry, arrow nudge, right-click
 /// cancel, Escape dismissal, and multi-monitor coverage.
+///
+/// `on_confirm` also receives the selection's pixels when something was drawn over them.
 #[allow(clippy::too_many_arguments)]
 pub fn region_overlay_window_with_options(
     theme: ShareXTheme,
     open: Signal<bool>,
     backdrop: Signal<Option<RegionBackdrop>>,
     options: Signal<RegionOverlayOptions>,
-    on_confirm: impl Fn(RegionSelection) + Copy + 'static,
+    on_confirm: impl Fn(RegionSelection, Option<RgbaImage>) + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     let drag_start = signal(Option::<(f32, f32)>::None);
@@ -959,6 +964,19 @@ pub fn region_overlay_window_with_options(
     };
 
     let confirm_sel = move |sel: RegionSelection| {
+        // Rendered before the drawings are dropped below. The app crops its own screenshot when there are none.
+        let scale = scale_sig.get_untracked();
+        let drawn = backdrop
+            .with_untracked(|b| {
+                let b = b.as_ref()?;
+                annot_store.with(|c| {
+                    c.borrow()
+                        .as_ref()
+                        .filter(|st| st.has_annotations())
+                        .map(|st| CopySource::new(st, b, Some(sel.to_pixel_rect(scale))))
+                })
+            })
+            .map(CopySource::render);
         init_flag.set(false);
         drag_start.set(None);
         selection.set(None);
@@ -972,7 +990,7 @@ pub fn region_overlay_window_with_options(
                 st.clear_for_close();
             }
         });
-        on_confirm(sel);
+        on_confirm(sel, drawn);
     };
 
     when(
@@ -2196,7 +2214,7 @@ pub fn region_overlay_window(
     theme: ShareXTheme,
     open: Signal<bool>,
     backdrop: Signal<Option<RegionBackdrop>>,
-    on_confirm: impl Fn(RegionSelection) + Copy + 'static,
+    on_confirm: impl Fn(RegionSelection, Option<RgbaImage>) + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     let default_opts = signal(RegionOverlayOptions::default());

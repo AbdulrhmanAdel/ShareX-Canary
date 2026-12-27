@@ -3206,7 +3206,8 @@ impl AppStore {
         self.status_line.set(tr(m::MainMenuBuilder_Region).to_owned());
     }
 
-    pub fn record_region_capture(&self, sel: RegionSelection) {
+    /// `drawn`: the selection's pixels with the overlay's drawings, used in place of a crop of the screenshot.
+    pub fn record_region_capture(&self, sel: RegionSelection, drawn: Option<RgbaImage>) {
         self.region_open.set(false);
         let scale = self
             .region_backdrop
@@ -3230,10 +3231,10 @@ impl AppStore {
             .with(|cell| cell.borrow_mut().take())
             .unwrap_or_else(|| self.default_task_settings());
 
-        if let Some(cropped) = self
-            .pending_screenshot
-            .with(|slot| slot.as_ref().and_then(|shot| capture_service::crop_screenshot(shot, rect)))
-        {
+        if let Some(cropped) = drawn.or_else(|| {
+            self.pending_screenshot
+                .with(|slot| slot.as_ref().and_then(|shot| capture_service::crop_screenshot(shot, rect)))
+        }) {
             self.pending_screenshot.replace(None);
             self.record_captured_image_with_task(cropped, "Region", task, true);
             self.schedule_memory_reclaim();
