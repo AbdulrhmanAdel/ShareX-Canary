@@ -70,7 +70,7 @@ fn watch_window_list(list: Signal<Vec<(u64, String)>>) {
 #[derive(Debug, PartialEq)]
 enum TrayStep {
     Run(HotkeyType),
-    /// Run the left click action after the double click time, unless [`TrayClicks::waiting`] moved on.
+    /// Run the left click action after the double click time, if [`TrayClicks::take`] still has this click.
     Wait(u64),
     Ignore,
 }
@@ -79,7 +79,9 @@ enum TrayStep {
 /// click, then a second click, so with a double click action set the left click waits the double click time out.
 #[derive(Default)]
 struct TrayClicks {
-    waiting: u64,
+    last_id: u64,
+    /// Left clicks still waiting, oldest first. Each runs on its own: only a double click cancels its first half.
+    waiting: Vec<u64>,
     double_at: Option<Instant>,
 }
 
@@ -102,17 +104,25 @@ impl TrayClicks {
                 if self.double_at.take().is_some_and(|at| now.duration_since(at) < time) {
                     return TrayStep::Ignore;
                 }
-                self.waiting += 1;
-                TrayStep::Wait(self.waiting)
+                self.last_id += 1;
+                self.waiting.push(self.last_id);
+                TrayStep::Wait(self.last_id)
             }
             TrayClickKind::Double if separate.is_some() => {
-                self.waiting += 1;
+                self.waiting.pop();
                 self.double_at = Some(now);
                 TrayStep::Run(double)
             }
+            TrayClickKind::Keyboard => TrayStep::Run(config.tray_left_click_action),
             TrayClickKind::Middle => TrayStep::Run(config.tray_middle_click_action),
             _ => TrayStep::Ignore,
         }
+    }
+
+    /// Whether the waiting click `id` is still due.
+    fn take(&mut self, id: u64) -> bool {
+        let found = self.waiting.iter().position(|w| *w == id);
+        found.map(|at| self.waiting.remove(at)).is_some()
     }
 }
 
@@ -136,13 +146,14 @@ fn run_tray_click(store: AppStore, clicks: &Rc<RefCell<TrayClicks>>, owner: Owne
     let step = clicks.borrow_mut().click(kind, &config, time, Instant::now());
     match step {
         TrayStep::Run(job) => store.run_hotkey_job_with_settings(job, None),
-        TrayStep::Wait(waiting) => {
+        TrayStep::Wait(id) => {
             let clicks = Rc::clone(clicks);
             let job = config.tray_left_click_action;
             owner.run(move || {
                 spawn(async move {
                     timer(time.unwrap_or_default()).await;
-                    if clicks.borrow().waiting == waiting {
+                    let due = clicks.borrow_mut().take(id);
+                    if due {
                         store.run_hotkey_job_with_settings(job, None);
                     }
                 });
@@ -928,7 +939,7 @@ mod tests {
     #[test]
     fn tray_clicks_run_their_configured_actions() {
         use sharex_core::settings::ApplicationConfig;
-        use TrayClickKind::{Double, Middle, Primary};
+        use TrayClickKind::{Double, Keyboard, Middle, Primary};
 
         let config = ApplicationConfig::default();
         let time = Some(Duration::from_millis(500));
@@ -939,15 +950,25 @@ mod tests {
         // A lone left click waits out the double click time.
         let mut clicks = TrayClicks::default();
         assert_eq!(clicks.click(Primary, &config, time, start), TrayStep::Wait(1));
-        assert_eq!(clicks.waiting, 1);
+        assert!(clicks.take(1));
+        assert!(!clicks.take(1));
         assert_eq!(clicks.click(Middle, &config, time, start), run(config.tray_middle_click_action));
 
         // A double click cancels the waiting left click and swallows the second one.
         assert_eq!(clicks.click(Primary, &config, time, after(1000)), TrayStep::Wait(2));
         assert_eq!(clicks.click(Double, &config, time, after(1100)), run(HotkeyType::OpenMainWindow));
-        assert_ne!(clicks.waiting, 2);
+        assert!(!clicks.take(2));
         assert_eq!(clicks.click(Primary, &config, time, after(1200)), TrayStep::Ignore);
-        assert_eq!(clicks.click(Primary, &config, time, after(1300)), TrayStep::Wait(4));
+        assert_eq!(clicks.click(Primary, &config, time, after(1300)), TrayStep::Wait(3));
+
+        // Two clicks the system did not pair both run; a later double click takes only the newer one.
+        assert_eq!(clicks.click(Primary, &config, time, after(1400)), TrayStep::Wait(4));
+        assert_eq!(clicks.click(Double, &config, time, after(1500)), run(HotkeyType::OpenMainWindow));
+        assert!(clicks.take(3));
+        assert!(!clicks.take(4));
+
+        // Enter or Space is never delayed or swallowed, even right after a double click.
+        assert_eq!(clicks.click(Keyboard, &config, time, after(1550)), run(HotkeyType::RectangleRegion));
 
         // No delay where double clicks are not reported, or with no double click action.
         assert_eq!(clicks.click(Primary, &config, None, start), run(HotkeyType::RectangleRegion));
