@@ -13,7 +13,7 @@ use nsh_core::{
         ContextMenuEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, Painter, PinchEvent,
         PressEvent, WheelEvent,
         desktop::{displays, window as app_window},
-        dynamic, when,
+        dynamic, set_timeout, when,
     },
     geometry::{Bounds, Points, ScaledPixels, bounds, point, px, size},
     prelude::*,
@@ -24,15 +24,18 @@ use sharex_annotate::{
 };
 use sharex_annotate::options::{EditorOptions, ToolbarItemOptions};
 use sharex_capture::PixelRect;
-use sharex_icons::image_editor as ie;
-use sharex_l10n::{main as m, screen_capture as sc, tr, ui as u};
+use nsh_base::button;
+use sharex_icons::{app as ia, image_editor as ie};
+use sharex_l10n::{image_editor as ed, main as m, screen_capture as sc, tr, ui as u};
+use sharex_nsh_editor::overlays::{ToastNotification, toast_overlay};
+use sharex_nsh_editor::{FlattenSnapshot, flatten_snapshot, run_blocking};
 use sharex_nsh_editor::annotation_layers::{AnnotationLayers, EffectTextures, LayerTarget};
 use sharex_nsh_editor::toolbar::{Popup, ToolbarMetrics, main_toolbar, options_toolbar};
 use sharex_nsh_editor::toolbar_items::{HostItem, ItemKind, ToolbarLayout};
-use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, icon};
 use sharex_render::Renderer;
 use std::cell::RefCell;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub mod fps;
 pub mod selection;
@@ -342,12 +345,109 @@ impl AnnotState {
         self.backdrop_loaded = true;
     }
 
+    fn has_annotations(&self) -> bool {
+        self.backdrop_loaded && !self.editor.document.annotations.is_empty()
+    }
+
     /// Drops any hydrated full-screen backdrop, cached annotation layers, and effect textures
     /// immediately when the region overlay closes.
     fn clear_for_close(&mut self) {
         let opts = self.editor_options.clone();
         self.reset_for_open(opts);
     }
+}
+
+/// Only the region capture that keeps a frozen backdrop to annotate has something to copy.
+fn offers_copy(options: &RegionOverlayOptions) -> bool {
+    options.enable_annotations && !options.select_only
+}
+
+/// The pixels Copy puts on the clipboard, detached from the overlay so they can be rendered off the UI thread.
+struct CopySource {
+    backdrop: (u32, u32, std::sync::Arc<Vec<u8>>),
+    annotations: Option<FlattenSnapshot>,
+    crop: Option<PixelRect>,
+}
+
+impl CopySource {
+    fn render(self) -> RgbaImage {
+        let image = match self.annotations {
+            Some(snapshot) => flatten_snapshot(snapshot),
+            None => {
+                let (w, h, rgba) = self.backdrop;
+                RgbaImage::from_raw(w, h, (*rgba).clone()).unwrap_or_default()
+            }
+        };
+        let Some(r) = self.crop else {
+            return image;
+        };
+        let x = r.x.max(0) as u32;
+        let y = r.y.max(0) as u32;
+        image::imageops::crop_imm(&image, x, y, r.width, r.height).to_image()
+    }
+}
+
+/// The selected region with its annotations, or the whole capture when something was drawn and nothing is selected
+/// (quick capture confirms a dragged region at once, so there is usually no selection to hold). `None`: nothing to copy.
+fn copy_source(
+    st: &AnnotState,
+    backdrop: Option<&RegionBackdrop>,
+    selection: Option<RegionSelection>,
+    scale: f32,
+) -> Option<CopySource> {
+    let backdrop = backdrop?;
+    let crop = selection.filter(|s| s.large_enough()).map(|s| s.to_pixel_rect(scale));
+    let annotated = st.has_annotations();
+    if crop.is_none() && !annotated {
+        return None;
+    }
+    Some(CopySource {
+        backdrop: (
+            backdrop.pixel_width,
+            backdrop.pixel_height,
+            std::sync::Arc::clone(&backdrop.raw_rgba),
+        ),
+        annotations: annotated.then(|| FlattenSnapshot {
+            document: st.editor.document.clone(),
+            options: st.editor.options.clone(),
+            background_open: false,
+            background_ratio: None,
+        }),
+        crop,
+    })
+}
+
+fn copy_button(theme: ShareXTheme, enabled: bool, on_press: impl Fn() + Copy + 'static) -> impl IntoElement {
+    let tip = tr(ed::EditorView_CopyimagetoclipboardCtrlC);
+    view()
+        .p_1()
+        .rounded(px(4.0))
+        .bg(move || theme.bg_toolbar())
+        .border_1()
+        .border_color(move || theme.border())
+        .cursor(Cursor::Default)
+        .child(
+            button()
+                .test_id("region-copy")
+                .on_press(move || {
+                    if enabled {
+                        on_press();
+                    }
+                })
+                .disabled(!enabled)
+                .accessibility_label(tip)
+                .size(px(32.0))
+                .rounded(px(4.0))
+                .items_center()
+                .justify_center()
+                .tooltip(sharex_nsh_ui::styled_tooltip(theme, tip.to_owned()))
+                .child(
+                    view()
+                        .text_color(move || if enabled { theme.text() } else { theme.text_secondary() })
+                        .opacity(if enabled { 1.0 } else { 0.4 })
+                        .child(icon(ia::CLIPBOARD, 18.0)),
+                ),
+        )
 }
 
 fn drag_resize_handle(
@@ -389,6 +489,7 @@ pub enum RegionKeyOutcome {
     UpdateSelection(RegionSelection),
     ClearSelection,
     DeleteSelectedAnnotation,
+    Copy,
 }
 
 /// Evaluates key handling for the region capture overlay so Escape/Enter/Tab/Arrows/Delete
@@ -420,6 +521,7 @@ pub fn evaluate_region_key(
             None => RegionKeyOutcome::None,
         },
         "tab" => RegionKeyOutcome::CycleShape,
+        "c" | "C" if ctrl_or_cmd && !shift && !alt => RegionKeyOutcome::Copy,
         "left" | "right" | "up" | "down" => {
             let delta = match normalize_region_key(key) {
                 "left" => (-step, 0.0),
@@ -715,6 +817,45 @@ pub fn region_overlay_window_with_options(
     let layout_sig = signal(region_toolbar_layout(&[], true));
     let annot_ver = signal(0u64);
     let init_flag = signal(false);
+    let toast = signal(Option::<ToastNotification>::None);
+    let copy_in_flight = signal(false);
+
+    // Copy leaves the overlay open and runs no after-capture tasks.
+    let copy_region = move || {
+        if copy_in_flight.get_untracked() || !options.with_untracked(offers_copy) {
+            return;
+        }
+        let scale = scale_sig.get_untracked();
+        let source = backdrop.with_untracked(|b| {
+            annot_store.with(|c| {
+                c.borrow()
+                    .as_ref()
+                    .and_then(|st| copy_source(st, b.as_ref(), selection.get_untracked(), scale))
+            })
+        });
+        let Some(source) = source else {
+            return;
+        };
+        let copied = move || {
+            toast.set(Some(ToastNotification {
+                icon: Some(ia::CLIPBOARD),
+                text: tr(ed::MainViewModel_ImageCopiedToClipboard).to_owned(),
+            }));
+            let _ = set_timeout(Duration::from_secs(3), move || toast.set(None));
+        };
+        if sharex_nsh_editor::is_headless() {
+            copied();
+            return;
+        }
+        copy_in_flight.set(true);
+        spawn(async move {
+            let result = run_blocking(move || sharex_core::clipboard::copy_image(&source.render())).await;
+            copy_in_flight.set(false);
+            if result.is_ok() {
+                copied();
+            }
+        });
+    };
 
     let sync_open = move || {
         let is_open = open.get();
@@ -771,6 +912,7 @@ pub fn region_overlay_window_with_options(
             popup.set(None);
             regions_sig.set(Vec::new());
             freehand_pts.set(Vec::new());
+            toast.set(None);
             annot_ver.update(|v| *v += 1);
         } else if !is_open && init_flag.get_untracked() {
             init_flag.set(false);
@@ -1025,7 +1167,19 @@ pub fn region_overlay_window_with_options(
                                             move |_| {},
                                             move || toolbar_offset.set((0.0, 0.0)),
                                             std::marker::PhantomData,
-                                        )),
+                                        ))
+                                        .child(dynamic(move || {
+                                            if !options.with(offers_copy) {
+                                                return Vec::new();
+                                            }
+                                            let _ = (annot_ver.get(), editor_ver.get());
+                                            let has_annotations = annot_store.with(|c| {
+                                                c.borrow().as_ref().is_some_and(AnnotState::has_annotations)
+                                            });
+                                            let enabled = has_annotations
+                                                || selection.with(|s| s.is_some_and(|s| s.large_enough()));
+                                            vec![copy_button(theme, enabled, copy_region).into_element()]
+                                        })),
                                 )
                                 .child(when(
                                     move || !is_drawing_region(),
@@ -1692,6 +1846,7 @@ pub fn region_overlay_window_with_options(
                                 }
                                 RegionKeyOutcome::Cancel => reset_and_cancel(),
                                 RegionKeyOutcome::Confirm(sel) => confirm_sel(sel),
+                                RegionKeyOutcome::Copy => copy_region(),
                                 RegionKeyOutcome::CycleShape => {
                                     let next = match shape_sig.get_untracked() {
                                         RegionShape::Rectangle => RegionShape::Ellipse,
@@ -2001,6 +2156,7 @@ pub fn region_overlay_window_with_options(
                         .child(crosshair_reticle)
                         .child(toolbar_block)
                         .child(hud_bar)
+                        .child(when(move || show_hud, move || toast_overlay(theme, toast)))
                 });
                 container = container.child(win);
             }
@@ -2509,4 +2665,54 @@ mod tests {
         // Left and right arms are symmetric around the 1px intersection at RETICLE_HALF.
         assert_eq!(RETICLE_HALF - RETICLE_ARM_LEN, RETICLE_ARM_FAR - (RETICLE_HALF + 1.0));
     }
+
+    #[test]
+    fn ctrl_c_copies_and_plain_c_does_nothing() {
+        let eval = |ctrl| {
+            evaluate_region_key("c", false, ctrl, false, false, false, false, None, (100.0, 100.0))
+        };
+        assert_eq!(eval(true), RegionKeyOutcome::Copy);
+        assert_eq!(eval(false), RegionKeyOutcome::None);
+    }
+
+    fn copy_backdrop() -> RegionBackdrop {
+        let raw = std::sync::Arc::new([10u8, 20, 30, 255].repeat(100 * 80));
+        RegionBackdrop {
+            image: ImageSrc::rgba(100, 80, vec![0u8; 100 * 80 * 4]),
+            pixel_width: 100,
+            pixel_height: 80,
+            scale: 1.0,
+            snap_rects: Vec::new(),
+            monitors: Vec::new(),
+            initial_pointer: None,
+            raw_rgba: raw,
+        }
+    }
+
+    #[test]
+    fn copy_takes_the_selection_with_its_annotations() {
+        let backdrop = copy_backdrop();
+        let selection = Some(RegionSelection { x: 10.0, y: 10.0, width: 50.0, height: 40.0 });
+        let mut st = AnnotState::default();
+        assert!(copy_source(&st, Some(&backdrop), None, 1.0).is_none());
+
+        let plain = copy_source(&st, Some(&backdrop), selection, 1.0).unwrap().render();
+        assert_eq!(plain.dimensions(), (50, 40));
+        assert!(plain.pixels().all(|p| p.0 == [10, 20, 30, 255]));
+
+        st.ensure_backdrop_loaded(Some(&backdrop));
+        st.editor.set_tool(EditorTool::Rectangle);
+        let mods = AnnotMods::default();
+        st.editor.press(AnnotPoint::new(20.0, 20.0), mods);
+        st.editor.drag(AnnotPoint::new(40.0, 35.0), mods);
+        st.editor.release(AnnotPoint::new(40.0, 35.0), mods);
+        assert!(st.has_annotations());
+
+        let drawn = copy_source(&st, Some(&backdrop), selection, 1.0).unwrap().render();
+        assert_eq!(drawn.dimensions(), (50, 40));
+        assert_ne!(drawn.as_raw(), plain.as_raw());
+        let whole = copy_source(&st, Some(&backdrop), None, 1.0).unwrap().render();
+        assert_eq!(whole.dimensions(), (100, 80));
+    }
+
 }

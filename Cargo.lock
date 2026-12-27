@@ -6305,6 +6305,7 @@ dependencies = [
  "nsh-core",
  "sharex-annotate",
  "sharex-capture",
+ "sharex-core",
  "sharex-icons",
  "sharex-l10n",
  "sharex-nsh-editor",
