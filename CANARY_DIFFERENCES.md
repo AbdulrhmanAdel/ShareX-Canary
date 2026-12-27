@@ -28,7 +28,7 @@
   - *What changed:* Updated the system tray, bundled assets, and About dialog to use the dedicated ShareX Rust NSH icon.
   - *How it feels:* Easy to tell Canary and `ShareX-GPUI` apart at a glance when running both side by side.
 - **Side-by-Side `ShareX Canary` Windows Installer** (`packaging/windows/ShareX-setup.iss`, `crates/sharex-ipc/src/sys/windows.rs`):
-  - *What changed:* Gives the Windows Inno Setup installer its own `ShareX Canary` display name, install folder (`Program Files\ShareX Canary` / `%LOCALAPPDATA%\Programs\ShareX Canary`), shortcuts, context menu subkeys, dedicated `AppId` GUID, and Canary-only app mutex (`APP_MUTEX_NAME`), while keeping release asset filenames (`ShareX-<version>-windows-<arch>-setup.exe`), making browser extension registration opt-in, and stopping only `{app}\sharex.exe` on uninstall.
+  - *What changed:* Gives the Windows Inno Setup installer its own `ShareX Canary` display name, install folder (`Program Files\ShareX Canary` / `%LOCALAPPDATA%\Programs\ShareX Canary`), shortcuts, context menu subkeys, dedicated `AppId` GUID, and Canary-only app mutex (`APP_MUTEX_NAME`), names all release download files `ShareX-Canary-<version>-<os>-<arch>...` across Windows, macOS, and Linux, makes browser extension registration opt-in, and stops only `{app}\sharex.exe` on uninstall.
   - *How it feels:* Installing, updating, or uninstalling ShareX Canary on Windows leaves an existing ShareX installation untouched.
 - **GPU Restart Transition FX** (`743eb9f0b`, `e5a7282ca`):
   - *What changed:* Added an animated Optical Aperture & Prism Shutter transition powered by a native GPU WGSL shader when restarting for an update, with a preview button in Settings.

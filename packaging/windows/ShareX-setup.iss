@@ -1,5 +1,5 @@
 #define MyAppName "ShareX Canary"
-#define MyPackagePrefix "ShareX"
+#define MyPackagePrefix "ShareX-Canary"
 #ifndef Platform
   #define Platform "x64"
 #endif

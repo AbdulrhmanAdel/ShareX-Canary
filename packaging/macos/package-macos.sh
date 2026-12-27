@@ -311,7 +311,7 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
 if command -v hdiutil >/dev/null; then
-  dmg_path="$out/ShareX-$version-macos-$arch.dmg"
+  dmg_path="$out/ShareX-Canary-$version-macos-$arch.dmg"
   mkdir "$staging/dmg"
   cp -R "$app" "$staging/dmg/"
   ln -s /Applications "$staging/dmg/Applications"
@@ -336,7 +336,7 @@ if command -v hdiutil >/dev/null; then
   echo "Disk image: $dmg_path ($signed)"
 fi
 
-zip_path="$out/ShareX-$version-macos-$arch.zip"
+zip_path="$out/ShareX-Canary-$version-macos-$arch.zip"
 rm -f "$zip_path"
 if command -v ditto >/dev/null; then
   ditto -c -k --keepParent "$app" "$zip_path"

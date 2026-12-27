@@ -110,7 +110,7 @@ Instances and routes added with an earlier build of `sharexcli` stayed in the pe
 - Windows: `sharexcli.exe` beside `sharex.exe`.
 - macOS: `ShareX.app/Contents/MacOS/sharexcli`.
 - Linux tarball, `.deb` and `.rpm`: `sharexcli` on `PATH`.
-- Linux AppImage: `ShareX-....AppImage --cli <command>`.
+- Linux AppImage: `ShareX-Canary-....AppImage --cli <command>`.
 
 ### Upgrading a Linux install
 

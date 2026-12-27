@@ -59,7 +59,7 @@ pub fn stage_into_inactive_slot(
     })?;
 
     // The program of the slot is either at the top of the payload (`sharex` / `sharex.exe`) or inside the
-    // Linux tarball layout (`ShareX-*-linux-*/app/sharex`).
+    // Linux tarball layout (`ShareX-Canary-*-linux-*/app/sharex` or older `ShareX-*-linux-*/app/sharex`).
     let program = find_slot_program(&artifact.files).ok_or_else(|| {
         UpdaterError::Archive(format!(
             "the payload does not hold {}",
@@ -177,7 +177,7 @@ pub fn prepare_windows_installer(
     extract::verify_download(exe_bytes, artifact.size, &artifact.sha256)?;
     sys::create_dir_all_with_mode(updates_dir, sys::PRIVATE_DIR)?;
 
-    let name = format!("ShareX-{}-windows-{}-setup.exe", manifest.version, artifact.arch.trim());
+    let name = format!("ShareX-Canary-{}-windows-{}-setup.exe", manifest.version, artifact.arch.trim());
     let path = updates_dir.join(name);
     write_file_atomically(&path, exe_bytes, sys::DATA_FILE)?;
     Ok(path)
@@ -548,7 +548,7 @@ mod tests {
             kind: crate::manifest::ArtifactKind::Installer,
             os: "windows".to_string(),
             arch: "x64".to_string(),
-            file: "ShareX-0.3.0-windows-x64-setup.exe".to_string(),
+            file: "ShareX-Canary-0.3.0-windows-x64-setup.exe".to_string(),
             size: installer.len() as u64,
             sha256: digest(installer),
             files: Vec::new(),
@@ -570,7 +570,7 @@ mod tests {
             .expect("the installer is written");
         assert_eq!(
             path.file_name().and_then(|name| name.to_str()),
-            Some("ShareX-0.3.0-windows-x64-setup.exe")
+            Some("ShareX-Canary-0.3.0-windows-x64-setup.exe")
         );
         assert_eq!(std::fs::read(&path).expect("the installer is read"), installer);
 
@@ -664,7 +664,7 @@ mod tests {
     fn a_nested_linux_tarball_layout_records_exe_rel_path() {
         let store = root("stage-nested");
         let program = b"the nested program";
-        let rel = format!("ShareX-0.3.0-linux-x64/app/{}", sys::slot_executable_name());
+        let rel = format!("ShareX-Canary-0.3.0-linux-x64/app/{}", sys::slot_executable_name());
         let archive = tarball(&[(&rel, program)]);
         let (manifest, artifact) = manifest_with(
             vec![ManifestFile {
@@ -761,7 +761,7 @@ mod tests {
     fn an_installer_that_is_not_the_one_the_manifest_says_is_not_started() {
         let folder = root("installer-digest").root().join("updates");
         std::fs::create_dir_all(&folder).expect("the folder is made");
-        let path = folder.join("ShareX-0.3.0-windows-x64-setup.exe");
+        let path = folder.join("ShareX-Canary-0.3.0-windows-x64-setup.exe");
         std::fs::write(&path, b"the installer").expect("the installer is written");
 
         let error = launch_windows_installer(&path, &digest(b"something else"))

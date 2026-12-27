@@ -1,6 +1,6 @@
 # ShareX Release Artifact Naming & Payload Reference
 
-Release assets use a consistent `ShareX-<version>-<os>-<arch>` prefix across Windows, macOS, and Linux (`windows-`, `macos-`, `linux-`).
+Release assets use a consistent `ShareX-Canary-<version>-<os>-<arch>` prefix across Windows, macOS, and Linux (`windows-`, `macos-`, `linux-`).
 
 - **Tag:** `vX.Y.Z`
 - **GitHub Release Title:** `ShareX X.Y.Z`
@@ -11,10 +11,10 @@ Release assets use a consistent `ShareX-<version>-<os>-<arch>` prefix across Win
 
 | Artifact | Purpose |
 | --- | --- |
-| `ShareX-X.Y.Z-windows-x64-setup.exe` | Windows x64 installer |
-| `ShareX-X.Y.Z-windows-x64-portable.zip` | Windows x64 portable archive |
-| `ShareX-X.Y.Z-windows-arm64-setup.exe` | Windows ARM64 installer |
-| `ShareX-X.Y.Z-windows-arm64-portable.zip` | Windows ARM64 portable archive |
+| `ShareX-Canary-X.Y.Z-windows-x64-setup.exe` | Windows x64 installer |
+| `ShareX-Canary-X.Y.Z-windows-x64-portable.zip` | Windows x64 portable archive |
+| `ShareX-Canary-X.Y.Z-windows-arm64-setup.exe` | Windows ARM64 installer |
+| `ShareX-Canary-X.Y.Z-windows-arm64-portable.zip` | Windows ARM64 portable archive |
 
 Optional store/dev channel assets (matching `ShareX/ShareX` `build.yml`):
 - `ShareX-X.Y.Z-debug-x64.zip`, `ShareX-X.Y.Z-debug-arm64.zip`
@@ -26,23 +26,23 @@ Optional store/dev channel assets (matching `ShareX/ShareX` `build.yml`):
 
 | Artifact | Purpose |
 | --- | --- |
-| `ShareX-X.Y.Z-macos-arm64.dmg` | macOS Apple Silicon disk image |
-| `ShareX-X.Y.Z-macos-arm64.zip` | macOS Apple Silicon `.app` archive |
+| `ShareX-Canary-X.Y.Z-macos-arm64.dmg` | macOS Apple Silicon disk image |
+| `ShareX-Canary-X.Y.Z-macos-arm64.zip` | macOS Apple Silicon `.app` archive |
 
-Intel macOS (`ShareX-X.Y.Z-macos-x64.dmg` / `.zip`) is deferred: Microsoft's ONNX Runtime NuGet package, which `sharex-onnx`'s build ships next to the executables, has no Intel macOS library.
+Intel macOS (`ShareX-Canary-X.Y.Z-macos-x64.dmg` / `.zip`) is deferred: Microsoft's ONNX Runtime NuGet package, which `sharex-onnx`'s build ships next to the executables, has no Intel macOS library.
 
 ### Linux
 
 | Artifact | Purpose |
 | --- | --- |
-| `ShareX-X.Y.Z-linux-x64.tar.gz` | Linux x64 tarball |
-| `ShareX-X.Y.Z-linux-x64.deb` | Debian/Ubuntu x64 package |
-| `ShareX-X.Y.Z-linux-x64.rpm` | Fedora/RHEL x64 package |
-| `ShareX-X.Y.Z-linux-x64.AppImage` | Linux x64 AppImage |
-| `ShareX-X.Y.Z-linux-arm64.tar.gz` | Linux ARM64 tarball |
-| `ShareX-X.Y.Z-linux-arm64.deb` | Debian/Ubuntu ARM64 package |
-| `ShareX-X.Y.Z-linux-arm64.rpm` | Fedora/RHEL ARM64 package |
-| `ShareX-X.Y.Z-linux-arm64.AppImage` | Linux ARM64 AppImage |
+| `ShareX-Canary-X.Y.Z-linux-x64.tar.gz` | Linux x64 tarball |
+| `ShareX-Canary-X.Y.Z-linux-x64.deb` | Debian/Ubuntu x64 package |
+| `ShareX-Canary-X.Y.Z-linux-x64.rpm` | Fedora/RHEL x64 package |
+| `ShareX-Canary-X.Y.Z-linux-x64.AppImage` | Linux x64 AppImage |
+| `ShareX-Canary-X.Y.Z-linux-arm64.tar.gz` | Linux ARM64 tarball |
+| `ShareX-Canary-X.Y.Z-linux-arm64.deb` | Debian/Ubuntu ARM64 package |
+| `ShareX-Canary-X.Y.Z-linux-arm64.rpm` | Fedora/RHEL ARM64 package |
+| `ShareX-Canary-X.Y.Z-linux-arm64.AppImage` | Linux ARM64 AppImage |
 
 Optional when RPM signing is enabled:
 - `RPM-GPG-KEY-ShareX.asc`
@@ -59,7 +59,7 @@ Per `docs/rust/DEVELOPMENT.md`, a packaged Rust release folder ships:
 - `ShareX_File_Icon.ico` (copied by `sharex/build.rs` on Windows)
 - `Models/` (`PP-OCRv6_small_det` and `PP-OCRv6_small_rec`, copied by `sharex-ocr/build.rs`)
 - `DirectML.dll` on Windows (copied by `ort` for the Background remover's GPU device)
-- `Portable` (empty marker file at the root of `ShareX-X.Y.Z-windows-<arch>-portable.zip` so ShareX stores settings in `ShareX/` beside the executable)
+- `Portable` (empty marker file at the root of `ShareX-Canary-X.Y.Z-windows-<arch>-portable.zip` so ShareX stores settings in `ShareX/` beside the executable)
 
 ## GitHub Release Body Format
 
@@ -74,8 +74,8 @@ Built by `scripts/build-release-body.py` from the matching version section in ro
 
 | File | SHA256 |
 | --- | --- |
-| ShareX-X.Y.Z-linux-arm64.AppImage | `<sha256>` |
-| ShareX-X.Y.Z-windows-x64-portable.zip | `<sha256>` |
+| ShareX-Canary-X.Y.Z-linux-arm64.AppImage | `<sha256>` |
+| ShareX-Canary-X.Y.Z-windows-x64-portable.zip | `<sha256>` |
 ...
 ```
 

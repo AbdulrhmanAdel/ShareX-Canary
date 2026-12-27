@@ -1,13 +1,13 @@
 ---
 name: publish-release
-description: Publish a requested ShareX release from ShareX-Canary: verify zero open GitHub issues and PRs (review, fix, and merge first), update the changelog with sharex-changelog, bump Cargo.toml version, tag vX.Y.Z, monitor CI, verify ShareX-named release assets and the release manifest, apply channel policy, and publish the changelog. Local builds or packaging do not authorize publishing.
+description: Publish a requested ShareX release from ShareX-Canary: verify zero open GitHub issues and PRs (review, fix, and merge first), update the changelog with sharex-changelog, bump Cargo.toml version, tag vX.Y.Z, monitor CI, verify ShareX-Canary-named release assets and the release manifest, apply channel policy, and publish the changelog. Local builds or packaging do not authorize publishing.
 ---
 
 # ShareX Publish Release
 
 Use this skill only when explicitly asked to publish a ShareX release. Local builds or packaging requests do not authorize bumping versions, pushing tags, or publishing GitHub releases.
 
-Release asset names and titles follow `ShareX-<version>-<os>-<arch>` across Windows, macOS, and Linux, and the GitHub Release body embeds the ShareX Canary changelog directly from `CHANGELOG.md` above the SHA-256 checksum table (never linking to the C# changelog on `getsharex.com/changelog`). See [references/artifact-naming.md](references/artifact-naming.md) for the complete asset matrix and Windows PowerShell fallback.
+Release asset names follow `ShareX-Canary-<version>-<os>-<arch>` across Windows, macOS, and Linux, and the GitHub Release body embeds the ShareX Canary changelog directly from `CHANGELOG.md` above the SHA-256 checksum table (never linking to the C# changelog on `getsharex.com/changelog`). See [references/artifact-naming.md](references/artifact-naming.md) for the complete asset matrix and Windows PowerShell fallback.
 
 > [!NOTE]
 > `.github/workflows/build.yml` (`name: Release`) builds and packages Windows, macOS, and Linux release assets on `v*` tags (matching `--workflow Release` by default), and `.github/workflows/rust.yml` runs the PR/branch/nightly CI checks. For manual dispatch testing without publishing a GitHub release, run `build.yml` with `dry_run=true`.
@@ -38,7 +38,7 @@ Run the release sequence in strict order. Write the changelog section (Step 2, u
    - Fix the root cause in code or workflow, commit and push the fix, and retry with the **next patch version** (`--bump z`). Never reuse a failed tag.
 6. **Step 6 — Verify release assets, the manifest & release body:**
    - Wait for GitHub release `vX.Y.Z` (`--release-wait 30` minutes).
-   - Verify all expected `ShareX-X.Y.Z-*` assets for the requested target set (`--assets all|windows|windows-x64|linux|macos`, default `all`).
+   - Verify all expected `ShareX-Canary-X.Y.Z-*` assets for the requested target set (`--assets all|windows|windows-x64|linux|macos`, default `all`).
    - Verify the release manifest `sharex-release.json` is on the release: it is the one file the updater reads before it installs anything, so a release of `ShareX/ShareX-Canary` without it cannot be installed.
    - Ensure the release body embeds the inline changelog from `CHANGELOG.md` (matching `v0.4.1`) followed by `### Checksums (SHA-256)` and the sorted `| File | SHA256 |` table, and never links to `https://getsharex.com/changelog`.
 7. **Step 7 — Apply release channel policy:**

@@ -75,8 +75,8 @@ class BuildReleaseBodyTests(unittest.TestCase):
 
             out_dir = root / "Output"
             out_dir.mkdir()
-            (out_dir / "ShareX-0.5.1-windows-x64-setup.exe").write_bytes(b"setup-bytes")
-            (out_dir / "ShareX-0.5.1-linux-x64.AppImage").write_bytes(b"appimage-bytes")
+            (out_dir / "ShareX-Canary-0.5.1-windows-x64-setup.exe").write_bytes(b"setup-bytes")
+            (out_dir / "ShareX-Canary-0.5.1-linux-x64.AppImage").write_bytes(b"appimage-bytes")
             (out_dir / "ignored.sha256").write_text("deadbeef", encoding="utf-8")
 
             body = MOD.build_release_body(
@@ -92,12 +92,12 @@ class BuildReleaseBodyTests(unittest.TestCase):
             self.assertIn("### Highlights", body)
             self.assertIn("First NSH Canary release.", body)
             self.assertIn("### Checksums (SHA-256)", body)
-            self.assertIn(f"| ShareX-0.5.1-linux-x64.AppImage | `{expected_linux}` |", body)
-            self.assertIn(f"| ShareX-0.5.1-windows-x64-setup.exe | `{expected_win}` |", body)
+            self.assertIn(f"| ShareX-Canary-0.5.1-linux-x64.AppImage | `{expected_linux}` |", body)
+            self.assertIn(f"| ShareX-Canary-0.5.1-windows-x64-setup.exe | `{expected_win}` |", body)
             self.assertNotIn("ignored.sha256", body)
             self.assertLess(
-                body.index("ShareX-0.5.1-linux-x64.AppImage"),
-                body.index("ShareX-0.5.1-windows-x64-setup.exe"),
+                body.index("ShareX-Canary-0.5.1-linux-x64.AppImage"),
+                body.index("ShareX-Canary-0.5.1-windows-x64-setup.exe"),
             )
 
     def test_falls_back_to_generated_notes_when_version_missing_from_changelog(self) -> None:
@@ -146,7 +146,7 @@ class BuildReleaseBodyTests(unittest.TestCase):
                 "**Changelog:** https://getsharex.com/changelog#v0.5.1\n\n"
                 "| File | SHA256 |\n"
                 "| --- | --- |\n"
-                "| ShareX-0.5.1-windows-x64-setup.exe | `AABBCC` |\n",
+                "| ShareX-Canary-0.5.1-windows-x64-setup.exe | `AABBCC` |\n",
                 encoding="utf-8",
             )
 
@@ -158,7 +158,7 @@ class BuildReleaseBodyTests(unittest.TestCase):
             self.assertNotIn("getsharex.com/changelog", rebuilt)
             self.assertIn("### Highlights", rebuilt)
             self.assertIn("### Checksums (SHA-256)", rebuilt)
-            self.assertIn("| ShareX-0.5.1-windows-x64-setup.exe | `AABBCC` |", rebuilt)
+            self.assertIn("| ShareX-Canary-0.5.1-windows-x64-setup.exe | `AABBCC` |", rebuilt)
 
     def test_check_changelog_cli_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
