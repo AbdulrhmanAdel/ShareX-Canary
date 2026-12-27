@@ -893,6 +893,8 @@ pub fn region_overlay_window_with_options(
                     let local_viewport = signal(mon_size);
                     let overlay_ref = nsh_core::element::element_ref();
                     let focused_once = std::cell::Cell::new(false);
+                    #[cfg(target_os = "windows")]
+                    let overlay_window = nsh_core::element::desktop::current_window();
                     let overlay_ref_layout = overlay_ref.clone();
                     let overlay_ref_press = overlay_ref.clone();
                     let to_mods = |m: nsh_core::keymap::Modifiers| AnnotMods {
@@ -1638,6 +1640,10 @@ pub fn region_overlay_window_with_options(
                         .on_layout(move |b: &Bounds<Points>| {
                             if show_hud && !focused_once.replace(true) {
                                 overlay_ref_layout.focus();
+                                // Opened from the tray, the app is not in the
+                                // foreground, and showing a window does not put it there.
+                                #[cfg(target_os = "windows")]
+                                overlay_window.focus();
                             }
                             let lw = b.size.width.0.max(1.0);
                             let lh = b.size.height.0.max(1.0);
