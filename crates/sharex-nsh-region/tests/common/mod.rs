@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use image::RgbaImage;
 use nsh_core::element::{ImageSrc, MouseButton, Root};
@@ -20,21 +21,26 @@ use sharex_nsh_ui::ShareXTheme;
 /// screen cut to its shape, as the app cuts its crop.
 pub static CONFIRMED: Mutex<Option<Option<RgbaImage>>> = Mutex::new(None);
 
+/// The window that `start_over_a_window` leaves under the pointer.
+pub const WINDOW: sharex_capture::PixelRect = sharex_capture::PixelRect { x: 100, y: 100, width: 400, height: 300 };
+static OVER_A_WINDOW: AtomicBool = AtomicBool::new(false);
+
 #[component]
 fn Harness() -> impl IntoElement {
+    let over_a_window = OVER_A_WINDOW.load(Ordering::SeqCst);
     let backdrop = signal(Some(RegionBackdrop {
         image: ImageSrc::rgba(1280, 820, vec![0u8; 1280 * 820 * 4]),
         pixel_width: 1280,
         pixel_height: 820,
         scale: 1.0,
-        snap_rects: Vec::new(),
+        snap_rects: if over_a_window { vec![WINDOW] } else { Vec::new() },
         monitors: Vec::new(),
-        initial_pointer: None,
+        initial_pointer: over_a_window.then_some((300, 250)),
         raw_rgba: std::sync::Arc::new(vec![255; 1280 * 820 * 4]),
     }));
     let options = signal(RegionOverlayOptions {
         quick_capture: false,
-        detect_windows: false,
+        detect_windows: over_a_window,
         ..RegionOverlayOptions::default()
     });
     view().size_full().child(region_overlay_window_with_options(
@@ -53,6 +59,13 @@ fn Harness() -> impl IntoElement {
         },
         || {},
     ))
+}
+
+pub fn start_over_a_window() -> Headless {
+    OVER_A_WINDOW.store(true, Ordering::SeqCst);
+    let app = start();
+    OVER_A_WINDOW.store(false, Ordering::SeqCst);
+    app
 }
 
 pub fn start() -> Headless {

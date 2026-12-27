@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{CONFIRMED, drag_on_overlay, release, start};
+use common::{CONFIRMED, WINDOW, drag_on_overlay, release, start, start_over_a_window};
 use image::RgbaImage;
 use nsh_core::geometry::{Points, point};
 use nsh_testing::Headless;
@@ -64,4 +64,15 @@ fn a_freehand_loop_is_captured_in_its_shape() {
     assert!(corners_are_transparent(&image));
     let share = opaque(&image);
     assert!((0.2..0.51).contains(&share), "a triangle covers at most half of its box, not {share}");
+}
+
+#[test]
+fn enter_on_a_hovered_window_captures_the_ellipse_it_shows() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut app = start_over_a_window();
+    cycle_shape(&mut app, 1);
+    let image = confirm(&mut app);
+    assert_eq!(image.dimensions(), (WINDOW.width, WINDOW.height));
+    assert!(corners_are_transparent(&image));
+    assert!((0.74..0.80).contains(&opaque(&image)));
 }

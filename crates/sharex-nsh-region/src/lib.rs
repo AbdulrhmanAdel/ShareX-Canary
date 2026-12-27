@@ -475,6 +475,11 @@ fn copy_button(theme: ShareXTheme, enabled: bool, on_press: impl Fn() + Copy + '
         )
 }
 
+/// The shape of a window under the pointer: the ellipse tool's, else a rectangle, as there is no path to follow.
+fn hover_outline(tool: RegionShape) -> Option<CaptureRegion> {
+    (tool == RegionShape::Ellipse).then(|| CaptureRegion::new(tool, RectD::default()))
+}
+
 /// Adds the outline of an ellipse or freehand region to the painter's path.
 fn shape_path(painter: Painter, region: &CaptureRegion) -> Painter {
     let at = |(x, y): PointD| point(px(x as f32), px(y as f32));
@@ -1525,8 +1530,7 @@ pub fn region_overlay_window_with_options(
                             let shape = if selection.get().is_some() {
                                 outline.get()
                             } else {
-                                (shape_sig.get() == RegionShape::Ellipse)
-                                    .then(|| CaptureRegion::new(RegionShape::Ellipse, RectD::default()))
+                                hover_outline(shape_sig.get())
                             }
                             .filter(|_| !opts.select_only)
                             .map(|o| o.fitted(local_sel.to_rect_d()));
@@ -1936,7 +1940,13 @@ pub fn region_overlay_window_with_options(
                                     }
                                 }
                                 RegionKeyOutcome::Cancel => reset_and_cancel(),
-                                RegionKeyOutcome::Confirm(sel) => confirm_sel(sel),
+                                RegionKeyOutcome::Confirm(sel) => {
+                                    // Enter takes the window under the pointer when nothing is selected.
+                                    if selection.get_untracked().is_none() {
+                                        outline.set(hover_outline(shape_sig.get_untracked()));
+                                    }
+                                    confirm_sel(sel);
+                                }
                                 RegionKeyOutcome::Copy => copy_region(),
                                 RegionKeyOutcome::CycleShape => {
                                     let next = match shape_sig.get_untracked() {
