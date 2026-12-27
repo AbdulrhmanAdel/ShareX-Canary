@@ -1165,6 +1165,9 @@ pub fn region_overlay_window_with_options(
                                         .flex_row()
                                         .items_center()
                                         .gap_1()
+                                        .self_start()
+                                        // A press between the controls is not one on the canvas.
+                                        .on_press_down(|_: &PressEvent| {})
                                         .child(
                                             view()
                                                 .px_2()
@@ -1263,9 +1266,13 @@ pub fn region_overlay_window_with_options(
                                         })),
                                 )
                                 .child(when(
-                                    move || !is_drawing_region(),
                                     move || {
-                                        view().child(dynamic(move || {
+                                        // The active tool is not a signal; its changes bump `editor_ver`.
+                                        let _ = editor_ver.get();
+                                        !is_drawing_region()
+                                    },
+                                    move || {
+                                        view().test_id("region-tool-options").self_start().on_press_down(|_: &PressEvent| {}).child(dynamic(move || {
                                             let _ = editor_ver.get();
                                             vec![
                                                 options_toolbar(
