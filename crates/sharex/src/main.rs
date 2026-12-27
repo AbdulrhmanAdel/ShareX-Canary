@@ -6,7 +6,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod cli_ringtone;
-mod cli_routes;
+use sharexcli::legacy::{self as cli_routes, is_leading_start_option};
 
 use sharex_ipc::{self as single_instance, sys};
 use std::sync::Arc;
@@ -44,23 +44,6 @@ Options:
 
 Commands:
 ";
-
-pub(crate) fn is_leading_start_option(arg: &str) -> bool {
-    let Some(name) = arg
-        .strip_prefix("--")
-        .or_else(|| arg.strip_prefix('-'))
-        .or_else(|| arg.strip_prefix('/'))
-    else {
-        return false;
-    };
-    name.eq_ignore_ascii_case("portable")
-        || name.eq_ignore_ascii_case("p")
-        || name.eq_ignore_ascii_case("sandbox")
-        || name.eq_ignore_ascii_case("silent")
-        || name.eq_ignore_ascii_case("s")
-        || name.eq_ignore_ascii_case("multi")
-        || name.eq_ignore_ascii_case("m")
-}
 
 fn is_help_request(arg: &str) -> bool {
     matches!(

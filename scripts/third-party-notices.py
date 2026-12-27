@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "packaging" / "licenses"
 
 # The executables and targets of .github/workflows/build.yml.
-BINARIES = ("sharex", "sharex-trigger", "sharex-native-messaging-host", "sharex-launcher")
+BINARIES = ("sharex", "sharex-trigger", "sharex-native-messaging-host", "sharex-launcher", "sharexcli")
 TARGETS = (
     "x86_64-pc-windows-msvc",
     "aarch64-pc-windows-msvc",

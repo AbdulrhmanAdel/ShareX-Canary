@@ -904,7 +904,37 @@ fn detect_in(args: &[String], env: &DetectEnv) -> PersonalPathStartup {
     }
 }
 
+/// The folder ShareX Canary keeps its settings in, inside the local data folder (`~/.local/share` on Linux).
+const APP_SETTINGS_FOLDER_NAME: &str = "sharex-canary";
+
 impl AppPaths {
+    /// Where ShareX Canary keeps `ApplicationConfig.json`, the uploader settings, the routes, the secrets and the SFTP
+    /// host keys: `sharex-canary` in the local data folder, whatever the personal folder is (a `Portable` file or
+    /// `-portable` does not move it). With `-sandbox` it is a temporary folder of this process. The app and
+    /// `sharexcli` both take it from here, so that they cannot read different files.
+    pub fn app_settings(args: &[String]) -> Self {
+        Self::app_settings_in(args, dirs::data_local_dir())
+    }
+
+    /// [`Self::app_settings`] with the local data folder given.
+    pub fn app_settings_in(args: &[String], data_local_dir: Option<PathBuf>) -> Self {
+        let sandbox = args.iter().any(|a| a.trim_start_matches(['-', '/']).eq_ignore_ascii_case("sandbox"));
+        let personal_folder = if sandbox {
+            std::env::temp_dir().join(format!("{APP_SETTINGS_FOLDER_NAME}-sandbox-{}", std::process::id()))
+        } else {
+            data_local_dir
+                .or_else(dirs::home_dir)
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join(APP_SETTINGS_FOLDER_NAME)
+        };
+        Self { personal_folder, portable: false, sandbox }
+    }
+
+    /// Where ShareX Canary remembers the SFTP host keys it trusted, in [`Self::app_settings`]. None in the sandbox.
+    pub fn app_known_hosts_file(&self) -> Option<PathBuf> {
+        (!self.sandbox).then(|| self.personal_folder.join("known_hosts"))
+    }
+
     /// Detects the personal folder like [`AppPaths::detect_startup`], and logs the errors instead of returning
     /// them.
     pub fn detect(args: &[String]) -> Self {

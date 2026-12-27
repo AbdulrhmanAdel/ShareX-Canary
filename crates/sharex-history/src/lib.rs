@@ -252,6 +252,11 @@ fn read_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryItem> {
     })
 }
 
+/// The version of the SQLite this build runs on.
+pub fn sqlite_version() -> &'static str {
+    rusqlite::version()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
