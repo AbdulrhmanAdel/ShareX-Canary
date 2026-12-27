@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Turns the self-contained Linux tarball created by install-linux.sh --package into .deb, .rpm, and .AppImage.
 #
-#   packaging/linux/package-linux.sh [--stage-only STAGE_DIR] OUTDIR/ShareX-<version>-linux-<arch>.tar.gz OUTDIR
+#   packaging/linux/package-linux.sh [--stage-only STAGE_DIR] OUTDIR/ShareX-Canary-<version>-linux-<arch>.tar.gz OUTDIR
 #
 # Needs nfpm for .deb and .rpm, and appimagetool with a type 2 runtime for .AppImage:
 #   NFPM=nfpm  APPIMAGETOOL=appimagetool  APPIMAGE_RUNTIME=path/to/runtime-<cpu>
@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     -h|--help)
-      echo "Usage: package-linux.sh [--stage-only DIR] ShareX-<version>-linux-<arch>.tar.gz OUTDIR"
+      echo "Usage: package-linux.sh [--stage-only DIR] ShareX-Canary-<version>-linux-<arch>.tar.gz OUTDIR"
       exit 0
       ;;
     --)
@@ -32,13 +32,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-tarball="${1:?usage: package-linux.sh [--stage-only DIR] ShareX-<version>-linux-<arch>.tar.gz OUTDIR}"
-out="${2:?usage: package-linux.sh [--stage-only DIR] ShareX-<version>-linux-<arch>.tar.gz OUTDIR}"
+tarball="${1:?usage: package-linux.sh [--stage-only DIR] ShareX-Canary-<version>-linux-<arch>.tar.gz OUTDIR}"
+out="${2:?usage: package-linux.sh [--stage-only DIR] ShareX-Canary-<version>-linux-<arch>.tar.gz OUTDIR}"
 nfpm="${NFPM:-nfpm}"
 appimagetool="${APPIMAGETOOL:-appimagetool}"
 
 name="$(basename "$tarball" .tar.gz)"
-[[ "$name" =~ ^ShareX-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)-linux-(x64|arm64)$ ]] || {
+[[ "$name" =~ ^ShareX-Canary-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)-linux-(x64|arm64)$ ]] || {
   echo "Unexpected package name: $name" >&2
   exit 2
 }

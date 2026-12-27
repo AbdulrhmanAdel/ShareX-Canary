@@ -370,10 +370,10 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ShareX-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}
+          name: ShareX-Canary-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}
           path: |
-            ${{ runner.temp }}\package\ShareX-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-setup.exe
-            ${{ runner.temp }}\package\ShareX-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-portable.zip
+            ${{ runner.temp }}\package\ShareX-Canary-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-setup.exe
+            ${{ runner.temp }}\package\ShareX-Canary-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-portable.zip
           if-no-files-found: error
 
   macos:
@@ -468,10 +468,10 @@ jobs:
             --version "${{ needs.prepare.outputs.version }}" \
             "${{ matrix.arch }}" \
             "$RUNNER_TEMP/package"
-          ditto -x -k "$RUNNER_TEMP/package/ShareX-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.zip" "$RUNNER_TEMP/app"
+          ditto -x -k "$RUNNER_TEMP/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.zip" "$RUNNER_TEMP/app"
           plutil -lint "$RUNNER_TEMP/app/ShareX.app/Contents/Info.plist"
           codesign --verify --strict --deep "$RUNNER_TEMP/app/ShareX.app"
-          hdiutil verify "$RUNNER_TEMP/package/ShareX-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.dmg"
+          hdiutil verify "$RUNNER_TEMP/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.dmg"
           if xcrun stapler validate -q "$RUNNER_TEMP/app/ShareX.app" 2>/dev/null; then
             spctl --assess --type execute --verbose "$RUNNER_TEMP/app/ShareX.app"
           fi
@@ -481,7 +481,7 @@ jobs:
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ShareX-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}
+          name: ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}
           path: |
             ${{ runner.temp }}/package/*.dmg
             ${{ runner.temp }}/package/*.zip
@@ -662,7 +662,7 @@ jobs:
             --arch "${{ matrix.arch }}" \
             --package "$RUNNER_TEMP/package"
           ./packaging/linux/package-linux.sh \
-            "$RUNNER_TEMP/package/ShareX-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.tar.gz" \
+            "$RUNNER_TEMP/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.tar.gz" \
             "$RUNNER_TEMP/package"
 
       - name: Smoke check tarball, .deb, and AppImage
@@ -672,9 +672,9 @@ jobs:
 
           rm -rf "$RUNNER_TEMP/tar-extract" "$RUNNER_TEMP/local" "$RUNNER_TEMP/fakehome" "$RUNNER_TEMP/appimage-check"
           mkdir -p "$RUNNER_TEMP/tar-extract" "$RUNNER_TEMP/fakehome/.config"
-          tar -C "$RUNNER_TEMP/tar-extract" -xzf "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.tar.gz"
+          tar -C "$RUNNER_TEMP/tar-extract" -xzf "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.tar.gz"
           HOME="$RUNNER_TEMP/fakehome" XDG_CONFIG_HOME="$RUNNER_TEMP/fakehome/.config" PREFIX="$RUNNER_TEMP/local" \
-            "$RUNNER_TEMP/tar-extract/ShareX-${ver}-linux-${arch}/install.sh"
+            "$RUNNER_TEMP/tar-extract/ShareX-Canary-${ver}-linux-${arch}/install.sh"
           "$RUNNER_TEMP/local/bin/sharex" --version
           "$RUNNER_TEMP/local/bin/sharex-trigger" --version
           # A user's install runs from the launcher's slots (beside the launcher for a PREFIX outside ~/.local).
@@ -684,7 +684,7 @@ jobs:
           "$RUNNER_TEMP/local/lib/sharex/app/slot_a/ffmpeg" -version >/dev/null
 
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get install -yq "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.deb"
+            sudo apt-get install -yq "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.deb"
             /usr/bin/sharex --version
             /usr/bin/sharex-trigger --version
             test ! -e /usr/lib/sharex/app/ffmpeg
@@ -693,11 +693,11 @@ jobs:
             command -v ffmpeg >/dev/null
             sudo apt-get remove -yq sharex
           else
-            ar t "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.deb" | grep -q '^data\.tar'
+            ar t "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.deb" | grep -q '^data\.tar'
           fi
 
           mkdir -p "$RUNNER_TEMP/appimage-check"
-          (cd "$RUNNER_TEMP/appimage-check" && "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.AppImage" --appimage-extract >/dev/null)
+          (cd "$RUNNER_TEMP/appimage-check" && "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.AppImage" --appimage-extract >/dev/null)
           "$RUNNER_TEMP/appimage-check/squashfs-root/AppRun" --version
           "$RUNNER_TEMP/appimage-check/squashfs-root/AppRun" --trigger --version
           test -x "$RUNNER_TEMP/appimage-check/squashfs-root/usr/lib/sharex/app/ffmpeg"
@@ -712,8 +712,8 @@ jobs:
             if [ "${{ env.HAS_LINUX_GPG_KEY }}" = "true" ]; then
               docker run --rm -v "$RUNNER_TEMP/package:/package:ro" registry.fedoraproject.org/fedora:latest bash -euo pipefail -c '
                 rpmkeys --import /package/RPM-GPG-KEY-ShareX.asc
-                rpmkeys -K "/package/ShareX-$0-linux-$1.rpm"
-                dnf install -yq "/package/ShareX-$0-linux-$1.rpm"
+                rpmkeys -K "/package/ShareX-Canary-$0-linux-$1.rpm"
+                dnf install -yq "/package/ShareX-Canary-$0-linux-$1.rpm"
                 /usr/bin/sharex --version
                 /usr/bin/sharex-trigger --version
                 test ! -e /usr/lib/sharex/app/ffmpeg
@@ -723,7 +723,7 @@ jobs:
               ' "$ver" "$arch"
             else
               docker run --rm -v "$RUNNER_TEMP/package:/package:ro" registry.fedoraproject.org/fedora:latest bash -euo pipefail -c '
-                dnf install -yq "/package/ShareX-$0-linux-$1.rpm"
+                dnf install -yq "/package/ShareX-Canary-$0-linux-$1.rpm"
                 /usr/bin/sharex --version
                 /usr/bin/sharex-trigger --version
                 test ! -e /usr/lib/sharex/app/ffmpeg
@@ -733,18 +733,18 @@ jobs:
               ' "$ver" "$arch"
             fi
           else
-            file "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.rpm" | grep -qi 'RPM'
+            file "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.rpm" | grep -qi 'RPM'
           fi
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ShareX-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}
+          name: ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}
           path: |
-            ${{ runner.temp }}/package/ShareX-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
-            ${{ runner.temp }}/package/ShareX-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.deb
-            ${{ runner.temp }}/package/ShareX-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.rpm
-            ${{ runner.temp }}/package/ShareX-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.AppImage
+            ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+            ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.deb
+            ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.rpm
+            ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.AppImage
           if-no-files-found: error
 
       - name: Upload RPM GPG public key
@@ -789,7 +789,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: Output
-          pattern: ShareX-*
+          pattern: ShareX-Canary-*
           merge-multiple: true
 
       - name: Download the RPM signing key

@@ -301,7 +301,7 @@ fn detect_linux(context: &InstallContext) -> InstallMode {
 }
 
 /// Finds the slot root when `exe_path` already runs inside `slot_a` or `slot_b`
-/// (e.g. `<root>/slot_a/sharex`, `<root>/slot_a/app/sharex`, or `<root>/slot_a/ShareX-*-linux-*/app/sharex`).
+/// (e.g. `<root>/slot_a/sharex`, `<root>/slot_a/app/sharex`, or `<root>/slot_a/ShareX-Canary-*-linux-*/app/sharex`).
 fn slot_root_from_exe(exe_path: &Path) -> Option<PathBuf> {
     let mut current = exe_path.parent()?;
     for _ in 0..4 {
@@ -399,7 +399,7 @@ mod tests {
     #[test]
     fn a_linux_install_uses_launcher_slot_root_or_enclosing_slot_parent() {
         let folder = temp_dir("linux-custom-slot");
-        let mut context = linux_context(&folder.join("slot_b").join("ShareX-0.5.1-linux-x64").join("app").join("sharex"));
+        let mut context = linux_context(&folder.join("slot_b").join("ShareX-Canary-0.5.1-linux-x64").join("app").join("sharex"));
         assert_eq!(detect(&context), InstallMode::AbSlot { root: folder.clone() });
 
         let explicit = temp_dir("linux-explicit-slot");

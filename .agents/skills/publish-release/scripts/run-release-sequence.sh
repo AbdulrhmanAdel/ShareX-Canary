@@ -11,7 +11,7 @@ Run the ShareX-Canary release flow in strict order:
   2) sharex-changelog verification (`CHANGELOG.md` in this repository)
   3) Build/test pre-check + version bump, commit (`Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`), push, and tag (`vX.Y.Z`)
   4) Optional: monitor tag-triggered release workflow (`--monitor`)
-  5) Verify ShareX-named release assets, the release manifest & inline changelog release body
+  5) Verify ShareX-Canary-named release assets, the release manifest & inline changelog release body
   6) Apply release channel policy (`--prerelease` / `--latest`)
   7) If an external `--changelog-path` repo was given, publish its commit
   8) After a published stable release, fast-forward `main` to the release tag
@@ -359,52 +359,52 @@ expected_release_asset_names() {
   case "$asset_set" in
     windows-x64)
       cat <<EOF
-ShareX-${version}-windows-x64-setup.exe
-ShareX-${version}-windows-x64-portable.zip
+ShareX-Canary-${version}-windows-x64-setup.exe
+ShareX-Canary-${version}-windows-x64-portable.zip
 EOF
       ;;
     windows)
       cat <<EOF
-ShareX-${version}-windows-x64-setup.exe
-ShareX-${version}-windows-x64-portable.zip
-ShareX-${version}-windows-arm64-setup.exe
-ShareX-${version}-windows-arm64-portable.zip
+ShareX-Canary-${version}-windows-x64-setup.exe
+ShareX-Canary-${version}-windows-x64-portable.zip
+ShareX-Canary-${version}-windows-arm64-setup.exe
+ShareX-Canary-${version}-windows-arm64-portable.zip
 EOF
       ;;
     macos)
       cat <<EOF
-ShareX-${version}-macos-arm64.dmg
-ShareX-${version}-macos-arm64.zip
+ShareX-Canary-${version}-macos-arm64.dmg
+ShareX-Canary-${version}-macos-arm64.zip
 EOF
       ;;
     linux)
       cat <<EOF
-ShareX-${version}-linux-x64.tar.gz
-ShareX-${version}-linux-x64.deb
-ShareX-${version}-linux-x64.rpm
-ShareX-${version}-linux-x64.AppImage
-ShareX-${version}-linux-arm64.tar.gz
-ShareX-${version}-linux-arm64.deb
-ShareX-${version}-linux-arm64.rpm
-ShareX-${version}-linux-arm64.AppImage
+ShareX-Canary-${version}-linux-x64.tar.gz
+ShareX-Canary-${version}-linux-x64.deb
+ShareX-Canary-${version}-linux-x64.rpm
+ShareX-Canary-${version}-linux-x64.AppImage
+ShareX-Canary-${version}-linux-arm64.tar.gz
+ShareX-Canary-${version}-linux-arm64.deb
+ShareX-Canary-${version}-linux-arm64.rpm
+ShareX-Canary-${version}-linux-arm64.AppImage
 EOF
       ;;
     all)
       cat <<EOF
-ShareX-${version}-windows-x64-setup.exe
-ShareX-${version}-windows-x64-portable.zip
-ShareX-${version}-windows-arm64-setup.exe
-ShareX-${version}-windows-arm64-portable.zip
-ShareX-${version}-macos-arm64.dmg
-ShareX-${version}-macos-arm64.zip
-ShareX-${version}-linux-x64.tar.gz
-ShareX-${version}-linux-x64.deb
-ShareX-${version}-linux-x64.rpm
-ShareX-${version}-linux-x64.AppImage
-ShareX-${version}-linux-arm64.tar.gz
-ShareX-${version}-linux-arm64.deb
-ShareX-${version}-linux-arm64.rpm
-ShareX-${version}-linux-arm64.AppImage
+ShareX-Canary-${version}-windows-x64-setup.exe
+ShareX-Canary-${version}-windows-x64-portable.zip
+ShareX-Canary-${version}-windows-arm64-setup.exe
+ShareX-Canary-${version}-windows-arm64-portable.zip
+ShareX-Canary-${version}-macos-arm64.dmg
+ShareX-Canary-${version}-macos-arm64.zip
+ShareX-Canary-${version}-linux-x64.tar.gz
+ShareX-Canary-${version}-linux-x64.deb
+ShareX-Canary-${version}-linux-x64.rpm
+ShareX-Canary-${version}-linux-x64.AppImage
+ShareX-Canary-${version}-linux-arm64.tar.gz
+ShareX-Canary-${version}-linux-arm64.deb
+ShareX-Canary-${version}-linux-arm64.rpm
+ShareX-Canary-${version}-linux-arm64.AppImage
 EOF
       ;;
     *)

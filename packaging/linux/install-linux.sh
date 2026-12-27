@@ -2,7 +2,7 @@
 # Builds/stages ShareX and installs it for the current user (no root needed), or creates a tar.gz tarball.
 #
 #   packaging/linux/install-linux.sh                        build and install to ~/.local
-#   packaging/linux/install-linux.sh --package DIR          build/stage ShareX-<version>-linux-<arch>.tar.gz into DIR
+#   packaging/linux/install-linux.sh --package DIR          build/stage ShareX-Canary-<version>-linux-<arch>.tar.gz into DIR
 #   packaging/linux/install-linux.sh --prebuilt-dir D --package DIR
 #   ./install.sh                                            inside an extracted package: install it
 #   packaging/linux/install-linux.sh --uninstall            remove it again (settings and screenshots are kept)
@@ -16,7 +16,7 @@ usage() {
 Usage: install-linux.sh [options]
 
 Options:
-  --package <dir>        Create ShareX-<version>-linux-<arch>.tar.gz in <dir>
+  --package <dir>        Create ShareX-Canary-<version>-linux-<arch>.tar.gz in <dir>
   --prebuilt-dir <dir>   Use prebuilt sharex, sharex-trigger, sharex-native-messaging-host, and Models/ from <dir>
   --version <X.Y.Z>      Override version (default: [workspace.package] version in Cargo.toml)
   --arch <x64|arm64>     Override target architecture label (default: from uname -m)
@@ -326,7 +326,7 @@ if [ -n "$out" ]; then
   else
     version="$(read_workspace_version "$repo/Cargo.toml")"
   fi
-  name="ShareX-$version-$rid"
+  name="ShareX-Canary-$version-$rid"
   mkdir -p "$out" "$staging/$name"
   cp -a "$source_app" "$staging/$name/app"
   cp -a "$icon_source" "$staging/$name/sharex.png"
