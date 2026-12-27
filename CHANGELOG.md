@@ -11,7 +11,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 - **KovaForge Docs destination:** Upload files, images and text to KovaForge Docs with an upload token.
 - **Extension destinations from the command line:** `sharex instance add` now accepts extension destinations such as `ext:com.getsharex.dest.uguu`.
 
-## [ShareX 0.6.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.1) - 2026-12-25 {#v0.6.1}
+## [ShareX 0.6.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.1) - 2026-12-25
 
 ### Highlights
 
@@ -19,7 +19,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 - **Clipboard URL upload settings:** Clipboard upload now honors the task's clipboard URL settings (download and upload URL contents, shorten URL, or share URL) instead of uploading copied URLs as plain text.
 - **Concise manual upload errors:** Failed manual uploads now display the concise one-line error reason in the status bar instead of raw multi-line HTTP headers.
 
-## [ShareX 0.6.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.0) - 2026-12-25 {#v0.6.0}
+## [ShareX 0.6.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.0) - 2026-12-25
 
 ### Highlights
 
@@ -30,7 +30,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 - **Side-by-side install & "ShareX Canary" app identity:** The Windows installer now installs ShareX Canary side-by-side with existing ShareX installations without overwriting them, uses consistent OS-prefixed release asset names, and displays **ShareX Canary** in Windows Start Menu search, Taskbar, and OS app launchers across Windows, Linux, and macOS.
 - **Upload workflow, toasts & icon:** Listed **My destinations** in the After Capture and Before Upload windows, added copy-file-path support on toast notifications, updated the ShareX Canary glass app icon, eliminated PowerShell/console flashes on Windows startup and capture, and fixed Image Editor clipboard copy persistence.
 
-## [ShareX 0.5.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.1) - 2026-12-22 {#v0.5.1}
+## [ShareX 0.5.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.1) - 2026-12-22
 
 ### Highlights
 
@@ -39,7 +39,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 - **Settings & navigation:** Consolidated Default task settings under Application settings (expanded by default) and simplified the sidebar and tray navigation.
 - **Windows release signing & fixes:** Wired dedicated ShareX Canary Windows signing credentials, fixed the transparent app icon, kept async uploads alive across overlay closes, and improved clipboard persistence.
 
-## [ShareX 0.4.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.4.1) - 2026-12-20 {#v0.4.1}
+## [ShareX 0.4.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.4.1) - 2026-12-20
 
 ### Highlights since v0.4.0
 
