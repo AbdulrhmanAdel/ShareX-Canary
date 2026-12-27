@@ -276,7 +276,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
             state.region_open,
             state.region_backdrop,
             state.region_options,
-            move |sel| state.record_region_capture(sel),
+            move |sel, drawn| state.record_region_capture(sel, drawn),
             move || {
                 state.region_select_callback.with(|c| {
                     c.borrow_mut().take();
