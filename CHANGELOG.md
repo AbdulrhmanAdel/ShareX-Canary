@@ -4,12 +4,30 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 
 ## Unreleased
 
+## [ShareX 0.7.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.7.0) - 2026-12-27
+
 ### Highlights
 
 - **Build details in About:** About now shows what ShareX Canary is built with (NSH, FFmpeg, ONNX Runtime and more), this system, and every component with a filter. **Copy details** puts the summary on the clipboard for a bug report.
 - **`sharexcli` for scripts and agents:** A new command line program uploads files, text or piped input and manages destinations and routes, with JSON output and stable exit codes. See [docs/SHAREXCLI.md](docs/SHAREXCLI.md).
 - **KovaForge Docs destination:** Upload files, images and text to KovaForge Docs with an upload token.
 - **Extension destinations from the command line:** `sharex instance add` now accepts extension destinations such as `ext:com.getsharex.dest.uguu`.
+- If you installed ShareX Canary from a Linux `.tar.gz`, reinstall manually once to make `sharexcli` available in your terminal.
+- Added "Use OmaSnap for region capture" on Linux when OmaSnap is available (Task settings -> Capture).
+- Improved support for <kbd>Print Screen</kbd>, <kbd>Pause</kbd> and <kbd>Scroll Lock</kbd> hotkeys on Windows. Hotkey settings now explain why a shortcut could not be registered.
+- Changed the main window to open centered at 1280 × 820. <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+- Fixed left-clicking the tray icon so it runs the configured action. The default is region capture. <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+- Fixed middle-click and left double-click actions on the Windows tray icon. If you set a double-click action, a single click waits for the Windows double-click interval. Linux supports middle-click where the desktop panel reports it. Tray behaviour on macOS is unchanged.
+- Fixed a Windows issue where <kbd>Esc</kbd> did not cancel a region capture started from the tray icon.
+- Added "Copy" and <kbd>Ctrl+C</kbd> to region capture. Copy a selection with its annotations without closing the overlay or running after-capture tasks.
+- Changed download names to start with `ShareX-Canary-` so they are easier to distinguish from other ShareX builds.
+
+### Known limitations
+
+- Confirming a region capture discards drawings made in the overlay. Use **Copy** or <kbd>Ctrl+C</kbd> to keep the drawings in the copied image.
+- Ellipse and freehand regions appear and are saved as rectangles.
+- Windows may refuse <kbd>Print Screen</kbd> or <kbd>Alt+Print Screen</kbd> when another application already owns the shortcut.
+- The Windows portable build shares settings with other Canary installations in `%LOCALAPPDATA%\sharex-canary`.
 
 ## [ShareX 0.6.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.1) - 2026-12-25
 
