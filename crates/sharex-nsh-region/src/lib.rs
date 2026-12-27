@@ -7,8 +7,8 @@
 use image::RgbaImage;
 use nsh_core::{
     Cursor, PointerEvents,
-    canvas::FillRule,
-    color::hsla,
+    canvas::{Composite, FillRule},
+    color::{Hsla, hsla},
     desktop::{Display, WindowAttributes, WindowFrameStyle, WindowLevel, WindowMode},
     element::{
         ContextMenuEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, Painter, PinchEvent,
@@ -46,8 +46,7 @@ use fps::FpsCounter;
 pub use mask::mask_region;
 use selection::{
     CaptureRegion, PointD, RectD, RegionShape, ResizeNode, normalize_magnifier_pixel_count,
-    resize_magnifier, ruler_key_rect, ruler_text, ruler_ticks, selection_rect, uncovered_rects,
-    zoom_magnifier,
+    resize_magnifier, ruler_key_rect, ruler_text, ruler_ticks, selection_rect, zoom_magnifier,
 };
 
 pub const RECTANGLE_REGION_ITEM_ID: &str = "RegionRectangle";
@@ -505,6 +504,32 @@ fn copy_button(theme: ShareXTheme, enabled: bool, on_press: impl Fn() + Copy + '
 /// The shape of a window under the pointer: the ellipse tool's, else a rectangle, as there is no path to follow.
 fn hover_outline(tool: RegionShape) -> Option<CaptureRegion> {
     (tool == RegionShape::Ellipse).then(|| CaptureRegion::new(tool, RectD::default()))
+}
+
+/// Dims `surface` except where any of `clear` is: the dim is painted once and the shapes are cut out of it, so
+/// shapes that overlap stay clear, as they are captured.
+fn shade_outside(painter: Painter, surface: RectD, clear: &[CaptureRegion], dim: Hsla) -> Painter {
+    let mut painter = painter
+        .fill_color(dim)
+        .fill_rect(surface.x as f32, surface.y as f32, surface.width as f32, surface.height as f32)
+        .composite(Composite::DestinationOut)
+        .fill_color(hsla(0.0, 0.0, 0.0, 1.0));
+    for region in clear {
+        painter = if region.shape == RegionShape::Rectangle {
+            painter.begin_path().rect(RegionSelection::from_rect_d(region.bounds).to_bounds()).fill_with(FillRule::NonZero)
+        } else {
+            shape_path(painter.begin_path(), region).fill_with(FillRule::EvenOdd)
+        };
+    }
+    painter.composite(Composite::SourceOver)
+}
+
+fn stroke_outline(painter: Painter, region: &CaptureRegion) -> Painter {
+    if region.shape == RegionShape::Rectangle {
+        painter.stroke_rect(RegionSelection::from_rect_d(region.bounds).to_bounds())
+    } else {
+        shape_path(painter.begin_path(), region).stroke()
+    }
 }
 
 /// Adds the outline of an ellipse or freehand region to the painter's path.
@@ -1564,43 +1589,10 @@ pub fn region_overlay_window_with_options(
                             mon_span.0 as f64,
                             mon_span.1 as f64,
                         );
-                        let mut covered: Vec<RectD> =
-                            regions_sig.with(|rs| rs.iter().map(|r| r.bounds).collect());
                         let active_sel = selection.get().or_else(|| hovered_snap.get());
-                        if let Some(sel) = active_sel {
-                            covered.push(sel.to_rect_d());
-                        }
-                        let dim_alpha = if opts.transparent_region { 0.25 } else { 0.45 };
-                        let dim = hsla(0.0, 0.0, 0.0, dim_alpha);
-                        for hole in uncovered_rects(local_rect, &covered) {
-                            let hole = to_local(hole);
-                            painter = painter.fill_color(dim).fill_rect(
-                                hole.x as f32,
-                                hole.y as f32,
-                                hole.width as f32,
-                                hole.height as f32,
-                            );
-                        }
-
-                        regions_sig.with(|rs| {
-                            for region in rs {
-                                let local = region.fitted(to_local(region.bounds));
-                                let b = RegionSelection::from_rect_d(local.bounds).to_bounds();
-                                painter = std::mem::take(&mut painter).stroke_color(accent).line_width(1.0);
-                                painter = if local.shape == RegionShape::Rectangle {
-                                    std::mem::take(&mut painter).stroke_rect(b)
-                                } else {
-                                    let dimmed = std::mem::take(&mut painter).fill_color(dim).begin_path().rect(b);
-                                    let dimmed = shape_path(dimmed, &local).fill_with(FillRule::EvenOdd);
-                                    shape_path(dimmed.begin_path(), &local).stroke()
-                                };
-                            }
-                        });
-
-                        if let Some(sel) = active_sel {
-                            let local_sel =
-                                RegionSelection::from_rect_d(to_local(sel.to_rect_d()));
-                            let b = local_sel.to_bounds();
+                        // The selection as it is drawn, in the window's points.
+                        let active = active_sel.map(|sel| {
+                            let local = RegionSelection::from_rect_d(to_local(sel.to_rect_d()));
                             // A window under the pointer is outlined with the ellipse tool's shape.
                             let shape = if selection.get().is_some() {
                                 outline.get()
@@ -1608,15 +1600,30 @@ pub fn region_overlay_window_with_options(
                                 hover_outline(shape_sig.get())
                             }
                             .filter(|_| !opts.select_only)
-                            .map(|o| o.fitted(local_sel.to_rect_d()));
+                            .map(|o| o.fitted(local.to_rect_d()));
+                            (local, shape)
+                        });
+                        let added: Vec<CaptureRegion> = regions_sig
+                            .with(|rs| rs.iter().map(|r| r.fitted(to_local(r.bounds))).collect());
+
+                        let dim_alpha = if opts.transparent_region { 0.25 } else { 0.45 };
+                        let mut clear = added.clone();
+                        clear.extend(active.as_ref().map(|(local, shape)| {
+                            shape.clone().unwrap_or_else(|| CaptureRegion::new(RegionShape::Rectangle, local.to_rect_d()))
+                        }));
+                        painter = shade_outside(painter, to_local(local_rect), &clear, hsla(0.0, 0.0, 0.0, dim_alpha));
+
+                        for region in &added {
+                            painter = painter.stroke_color(accent).line_width(1.0);
+                            painter = stroke_outline(painter, region);
+                        }
+
+                        if let Some((local_sel, shape)) = active {
                             painter = painter.stroke_color(accent).line_width(2.0);
-                            if let Some(shape) = &shape {
-                                painter = shape_path(painter.fill_color(dim).begin_path().rect(b), shape)
-                                    .fill_with(FillRule::EvenOdd);
-                                painter = shape_path(painter.begin_path(), shape).stroke();
-                            } else {
-                                painter = painter.stroke_rect(b);
-                            }
+                            painter = match &shape {
+                                Some(shape) => stroke_outline(painter, shape),
+                                None => painter.stroke_rect(local_sel.to_bounds()),
+                            };
                             let ticks = ruler_ticks(local_sel.to_rect_d());
                             painter = painter.fill_color(accent);
                             for tk in ticks {
@@ -2932,6 +2939,74 @@ mod tests {
         assert_ne!(drawn.as_raw(), plain.as_raw());
         let whole = copy_source(&st, Some(&backdrop), None, None, &[], 1.0).unwrap().render();
         assert_eq!(whole.dimensions(), (100, 80));
+    }
+
+    /// The dim left at each pixel after replaying the operations the preview shades with.
+    fn shade(painter: Painter, width: u32, height: u32) -> tiny_skia::Pixmap {
+        use nsh_core::canvas::{CanvasOp, Num, PathOp};
+        use tiny_skia::{BlendMode, PathBuilder, Pixmap, Rect, Transform};
+        let n = |v: Num| v.get(|_| 0.0);
+        let mut pixmap = Pixmap::new(width, height).unwrap();
+        let mut paint = tiny_skia::Paint { anti_alias: false, ..Default::default() };
+        let mut path = PathBuilder::new();
+        for op in painter.finish().ops {
+            match op {
+                CanvasOp::FillStyle(nsh_core::canvas::Paint::Color(color)) => {
+                    paint.set_color_rgba8(0, 0, 0, color.0 as u8);
+                }
+                CanvasOp::Composite(mode) => {
+                    paint.blend_mode = match mode {
+                        Composite::DestinationOut => BlendMode::DestinationOut,
+                        _ => BlendMode::SourceOver,
+                    };
+                }
+                CanvasOp::FillRect([x, y, w, h]) => {
+                    let rect = Rect::from_xywh(n(x), n(y), n(w), n(h)).unwrap();
+                    pixmap.fill_rect(rect, &paint, Transform::identity(), None);
+                }
+                CanvasOp::BeginPath => path = PathBuilder::new(),
+                CanvasOp::Path(PathOp::Rect([x, y, w, h])) => {
+                    path.push_rect(Rect::from_xywh(n(x), n(y), n(w), n(h)).unwrap());
+                }
+                CanvasOp::Path(PathOp::MoveTo(x, y)) => path.move_to(n(x), n(y)),
+                CanvasOp::Path(PathOp::LineTo(x, y)) => path.line_to(n(x), n(y)),
+                CanvasOp::Path(PathOp::Ellipse { geometry: [x, y, rx, ry, _], .. }) => {
+                    let (x, y, rx, ry) = (n(x), n(y), n(rx), n(ry));
+                    path.push_oval(Rect::from_ltrb(x - rx, y - ry, x + rx, y + ry).unwrap());
+                }
+                CanvasOp::Path(PathOp::Close) => path.close(),
+                CanvasOp::Fill(None, rule) => {
+                    let rule = match rule {
+                        FillRule::EvenOdd => tiny_skia::FillRule::EvenOdd,
+                        FillRule::NonZero => tiny_skia::FillRule::Winding,
+                    };
+                    if let Some(path) = path.clone().finish() {
+                        pixmap.fill_path(&path, &paint, rule, Transform::identity(), None);
+                    }
+                }
+                other => panic!("the shading does not use {other:?}"),
+            }
+        }
+        pixmap
+    }
+
+    #[test]
+    fn overlapping_shapes_are_not_dimmed_in_the_preview() {
+        let clear = [
+            CaptureRegion::new(RegionShape::Ellipse, RectD::new(20.0, 20.0, 100.0, 80.0)),
+            // Over the corner of the ellipse's box, and into the ellipse itself.
+            CaptureRegion::new(RegionShape::Rectangle, RectD::new(10.0, 10.0, 50.0, 40.0)),
+        ];
+        let surface = RectD::new(0.0, 0.0, 200.0, 150.0);
+        let pixmap = shade(shade_outside(Painter::new(), surface, &clear, hsla(0.0, 0.0, 0.0, 0.45)), 200, 150);
+        let dim = |x, y| pixmap.pixel(x, y).unwrap().alpha();
+        let outside = dim(180, 130);
+        assert!(outside > 0);
+        for (x, y) in [(22, 22), (50, 40), (70, 60), (12, 12)] {
+            assert_eq!(dim(x, y), 0, "({x}, {y}) is captured");
+        }
+        // Inside the ellipse's box, outside both shapes: dimmed once, as everywhere else.
+        assert_eq!(dim(115, 95), outside);
     }
 
 }
