@@ -3,9 +3,9 @@
 use nsh_core::{
     desktop::Shortcut,
     element::{
-        ImageSrc,
+        ImageSrc, Owner,
         desktop::{
-            MenuItem, register_global_shortcut_result, set_tray, tray,
+            MenuItem, TrayClickKind, register_global_shortcut_result, set_tray, tray,
             unregister_all_global_shortcuts,
         },
     },
@@ -16,9 +16,11 @@ use sharex_core::{
     settings::HotkeySettings,
     text::{after_capture_task_description, after_upload_task_description},
 };
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sharex_l10n::{main as m, tr};
 
@@ -64,16 +66,90 @@ fn watch_window_list(list: Signal<Vec<(u64, String)>>) {
     });
 }
 
-/// The job a primary tray click runs: the configured left click action
-/// (`TrayLeftClickAction`, rectangle region by default). NSH reports only
-/// primary clicks, so the middle and double click actions have no event yet.
-fn tray_left_click_job(config: &sharex_core::settings::ApplicationConfig) -> HotkeyType {
-    config.tray_left_click_action
+/// What a tray click leads to.
+#[derive(Debug, PartialEq)]
+enum TrayStep {
+    Run(HotkeyType),
+    /// Run the left click action after the double click time, unless [`TrayClicks::waiting`] moved on.
+    Wait(u64),
+    Ignore,
 }
 
-fn run_tray_left_click(store: AppStore) {
-    let job = tray_left_click_job(&crate::store_settings::load_app_config());
-    store.run_hotkey_job_with_settings(job, None);
+/// Separates single from double clicks on the tray icon. Windows reports a double click as a click, the double
+/// click, then a second click, so with a double click action set the left click waits the double click time out.
+#[derive(Default)]
+struct TrayClicks {
+    waiting: u64,
+    double_at: Option<Instant>,
+}
+
+impl TrayClicks {
+    /// `double_click_time` is `None` where the platform does not report double clicks.
+    fn click(
+        &mut self,
+        kind: TrayClickKind,
+        config: &sharex_core::settings::ApplicationConfig,
+        double_click_time: Option<Duration>,
+        now: Instant,
+    ) -> TrayStep {
+        let double = config.tray_left_double_click_action;
+        let separate = double_click_time.filter(|_| double != HotkeyType::None);
+        match kind {
+            TrayClickKind::Primary => {
+                let Some(time) = separate else {
+                    return TrayStep::Run(config.tray_left_click_action);
+                };
+                if self.double_at.take().is_some_and(|at| now.duration_since(at) < time) {
+                    return TrayStep::Ignore;
+                }
+                self.waiting += 1;
+                TrayStep::Wait(self.waiting)
+            }
+            TrayClickKind::Double if separate.is_some() => {
+                self.waiting += 1;
+                self.double_at = Some(now);
+                TrayStep::Run(double)
+            }
+            TrayClickKind::Middle => TrayStep::Run(config.tray_middle_click_action),
+            _ => TrayStep::Ignore,
+        }
+    }
+}
+
+#[cfg(windows)]
+fn double_click_time() -> Option<Duration> {
+    // SAFETY: no arguments, no preconditions.
+    let ms = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
+    Some(Duration::from_millis(u64::from(ms)))
+}
+
+#[cfg(not(windows))]
+fn double_click_time() -> Option<Duration> {
+    None
+}
+
+/// Runs the configured `TrayLeftClickAction`, `TrayLeftDoubleClickAction` or `TrayMiddleClickAction`. `owner`
+/// outlives the tray effect, so a menu rebuild does not drop a left click that is still waiting.
+fn run_tray_click(store: AppStore, clicks: &Rc<RefCell<TrayClicks>>, owner: Owner, kind: TrayClickKind) {
+    let config = crate::store_settings::load_app_config();
+    let time = double_click_time();
+    let step = clicks.borrow_mut().click(kind, &config, time, Instant::now());
+    match step {
+        TrayStep::Run(job) => store.run_hotkey_job_with_settings(job, None),
+        TrayStep::Wait(waiting) => {
+            let clicks = Rc::clone(clicks);
+            let job = config.tray_left_click_action;
+            owner.run(move || {
+                spawn(async move {
+                    timer(time.unwrap_or_default()).await;
+                    if clicks.borrow().waiting == waiting {
+                        store.run_hotkey_job_with_settings(job, None);
+                    }
+                });
+            });
+        }
+        TrayStep::Ignore => {}
+    }
 }
 
 /// Registers the reactive ShareX Canary system tray menu, global shortcuts, watch folders,
@@ -92,6 +168,8 @@ pub(crate) fn install(store: AppStore) {
             if !crate::store_settings::headless() {
                 watch_window_list(window_list);
             }
+            let clicks = Rc::new(RefCell::new(TrayClicks::default()));
+            let owner = Owner::current();
             effect(move || {
                 // The menu holds the window list from when it was built: rebuild it when the list changes.
                 window_list.with(|_| ());
@@ -99,7 +177,14 @@ pub(crate) fn install(store: AppStore) {
                 let mut t = tray()
                     .tooltip("ShareX Canary")
                     .menu(menu)
-                    .on_click(move |_| run_tray_left_click(store));
+                    .on_click({
+                        let clicks = Rc::clone(&clicks);
+                        move |e| run_tray_click(store, &clicks, owner, e.kind)
+                    })
+                    .on_other_click({
+                        let clicks = Rc::clone(&clicks);
+                        move |e| run_tray_click(store, &clicks, owner, e.kind)
+                    });
                 if let Some(icon) = tray_icon.clone() {
                     t = t.icon(icon);
                 }
@@ -841,13 +926,37 @@ mod tests {
     }
 
     #[test]
-    fn tray_left_click_runs_the_configured_action() {
-        let mut config = sharex_core::settings::ApplicationConfig::default();
-        assert_eq!(tray_left_click_job(&config), HotkeyType::RectangleRegion);
-        config.tray_left_click_action = HotkeyType::OpenMainWindow;
-        assert_eq!(tray_left_click_job(&config), HotkeyType::OpenMainWindow);
-        config.tray_left_click_action = HotkeyType::None;
-        assert_eq!(tray_left_click_job(&config), HotkeyType::None);
+    fn tray_clicks_run_their_configured_actions() {
+        use sharex_core::settings::ApplicationConfig;
+        use TrayClickKind::{Double, Middle, Primary};
+
+        let config = ApplicationConfig::default();
+        let time = Some(Duration::from_millis(500));
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        let run = TrayStep::Run;
+
+        // A lone left click waits out the double click time.
+        let mut clicks = TrayClicks::default();
+        assert_eq!(clicks.click(Primary, &config, time, start), TrayStep::Wait(1));
+        assert_eq!(clicks.waiting, 1);
+        assert_eq!(clicks.click(Middle, &config, time, start), run(config.tray_middle_click_action));
+
+        // A double click cancels the waiting left click and swallows the second one.
+        assert_eq!(clicks.click(Primary, &config, time, after(1000)), TrayStep::Wait(2));
+        assert_eq!(clicks.click(Double, &config, time, after(1100)), run(HotkeyType::OpenMainWindow));
+        assert_ne!(clicks.waiting, 2);
+        assert_eq!(clicks.click(Primary, &config, time, after(1200)), TrayStep::Ignore);
+        assert_eq!(clicks.click(Primary, &config, time, after(1300)), TrayStep::Wait(4));
+
+        // No delay where double clicks are not reported, or with no double click action.
+        assert_eq!(clicks.click(Primary, &config, None, start), run(HotkeyType::RectangleRegion));
+        let off = ApplicationConfig {
+            tray_left_double_click_action: HotkeyType::None,
+            ..ApplicationConfig::default()
+        };
+        assert_eq!(clicks.click(Primary, &off, time, start), run(HotkeyType::RectangleRegion));
+        assert_eq!(clicks.click(Double, &off, time, start), TrayStep::Ignore);
     }
 
     #[test]
