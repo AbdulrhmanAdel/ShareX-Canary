@@ -1977,6 +1977,7 @@ pub fn region_overlay_window_with_options(
                             );
                             mag_pixels.set(next);
                         })
+                        .test_id("region-overlay")
                         .on_press_down(move |ev: &PressEvent| {
                             overlay_ref_press.focus();
                             let pt = to_virtual((ev.position.x.0, ev.position.y.0));
@@ -2047,7 +2048,12 @@ pub fn region_overlay_window_with_options(
                                         .as_mut()
                                         .map_or(Changes::NONE, |st| st.editor.drag(ap, mods))
                                 });
-                                apply_changes(ch);
+                                // A hover over the toolbar ends up here too. With nothing changed,
+                                // a new version would rebuild the toolbar under the pointer and
+                                // lose a press on it.
+                                if ch.any() {
+                                    apply_changes(ch);
+                                }
                                 return;
                             }
                             if let (Some(node), Some(prev)) =
@@ -2116,7 +2122,10 @@ pub fn region_overlay_window_with_options(
                                         .as_mut()
                                         .map_or(Changes::NONE, |st| st.editor.release(ap, mods))
                                 });
-                                apply_changes(ch);
+                                // As above: a release with no stroke in progress changes nothing.
+                                if ch.any() {
+                                    apply_changes(ch);
+                                }
                                 return;
                             }
                             if active_resize.get_untracked().is_some()

@@ -6303,6 +6303,8 @@ dependencies = [
  "image",
  "nsh-base",
  "nsh-core",
+ "nsh-engine",
+ "nsh-testing",
  "sharex-annotate",
  "sharex-capture",
  "sharex-core",
