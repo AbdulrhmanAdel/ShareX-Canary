@@ -24,6 +24,7 @@ pub static CONFIRMED: Mutex<Option<Option<RgbaImage>>> = Mutex::new(None);
 /// The window that `start_over_a_window` leaves under the pointer.
 pub const WINDOW: sharex_capture::PixelRect = sharex_capture::PixelRect { x: 100, y: 100, width: 400, height: 300 };
 static OVER_A_WINDOW: AtomicBool = AtomicBool::new(false);
+static MULTI_REGION: AtomicBool = AtomicBool::new(false);
 
 #[component]
 fn Harness() -> impl IntoElement {
@@ -41,6 +42,7 @@ fn Harness() -> impl IntoElement {
     let options = signal(RegionOverlayOptions {
         quick_capture: false,
         detect_windows: over_a_window,
+        multi_region_mode: MULTI_REGION.load(Ordering::SeqCst),
         ..RegionOverlayOptions::default()
     });
     view().size_full().child(region_overlay_window_with_options(
@@ -48,11 +50,14 @@ fn Harness() -> impl IntoElement {
         signal(true),
         backdrop,
         options,
-        |sel: RegionSelection, drawn, shape: Option<CaptureRegion>| {
+        |sel: RegionSelection, drawn, shapes: Vec<CaptureRegion>| {
             let image = drawn.or_else(|| {
                 let crop = sel.to_pixel_rect(1.0);
                 let mut white = RgbaImage::from_pixel(crop.width, crop.height, image::Rgba([255; 4]));
-                mask_region(&mut white, &shape?);
+                if shapes.is_empty() {
+                    return None;
+                }
+                mask_region(&mut white, &shapes);
                 Some(white)
             });
             *CONFIRMED.lock().unwrap() = Some(image);
@@ -66,6 +71,20 @@ pub fn start_over_a_window() -> Headless {
     let app = start();
     OVER_A_WINDOW.store(false, Ordering::SeqCst);
     app
+}
+
+pub fn start_multi_region() -> Headless {
+    MULTI_REGION.store(true, Ordering::SeqCst);
+    let app = start();
+    MULTI_REGION.store(false, Ordering::SeqCst);
+    app
+}
+
+/// Presses the middle of `selector` and releases at `to`, in the overlay's points.
+pub fn drag_from(app: &mut Headless, selector: &str, to: (f32, f32)) {
+    app.drag_and_hold(selector, point(Points(0.0), Points(0.0)), Default::default()).unwrap();
+    app.press_button("id:region-overlay", Some(point(Points(to.0), Points(to.1))), MouseButton::Left).unwrap();
+    app.drop_held().unwrap();
 }
 
 pub fn start() -> Headless {

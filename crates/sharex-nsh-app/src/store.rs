@@ -29,7 +29,7 @@ use sharex_l10n::{main as m, tr};
 use sharex_nsh_editor::EditorSession;
 use sharex_nsh_history::thumbs::ThumbService;
 use sharex_nsh_photo_editor::PhotoSession;
-use sharex_nsh_region::selection::CaptureRegion;
+use sharex_nsh_region::selection::{CaptureRegion, RectD};
 use sharex_nsh_region::{RegionBackdrop, RegionOverlayOptions, RegionSelection, mask_region};
 use sharex_nsh_ui::ShareXTheme;
 use sharex_uploaders::{
@@ -409,7 +409,8 @@ pub struct AppStore {
     pub capture_submenu: Signal<Option<CaptureSubmenu>>,
     pub after_capture_presets_open: Signal<bool>,
     pub tools_editing: Signal<bool>,
-    pub last_region: Stored<RefCell<Option<PixelRect>>>,
+    /// The rectangles of the last region capture; several after a multi region capture.
+    pub last_region: Stored<RefCell<Vec<PixelRect>>>,
     pub pending_task: Stored<RefCell<Option<TaskSettings>>>,
     pub editing_task: Stored<RefCell<Option<TaskSettings>>>,
     pub update_status: Signal<String>,
@@ -614,7 +615,7 @@ impl AppStore {
             capture_submenu: signal(None),
             after_capture_presets_open: signal(false),
             tools_editing: signal(false),
-            last_region: stored(RefCell::new(None)),
+            last_region: stored(RefCell::new(Vec::new())),
             pending_task: stored(RefCell::new(None)),
             editing_task: stored(RefCell::new(None)),
             update_status: signal(tr(m::AboutWindow_UpToDate).to_owned()),
@@ -2874,8 +2875,8 @@ impl AppStore {
     }
 
     pub fn capture_last_region_with_task(&self, task: TaskSettings) {
-        let last = self.last_region.with(|slot| *slot.borrow());
-        let Some(rect) = last else {
+        let regions = self.last_region.with(|slot| slot.borrow().clone());
+        let Some(rect) = regions.iter().copied().reduce(|all, one| all.union(&one)) else {
             self.open_region_capture_with_task(task);
             return;
         };
@@ -2896,7 +2897,22 @@ impl AppStore {
                     if show_cursor {
                         capture_service::draw_cursor(&mut shot);
                     }
-                    if let Some(cropped) = capture_service::crop_screenshot(&shot, rect) {
+                    if let Some(mut cropped) = capture_service::crop_screenshot(&shot, rect) {
+                        // Several rectangles keep their gaps transparent, as C# ShareX does.
+                        if regions.len() > 1 {
+                            let in_crop: Vec<_> = regions
+                                .iter()
+                                .map(|r| {
+                                    CaptureRegion::rectangle(RectD::new(
+                                        f64::from(r.x - rect.x),
+                                        f64::from(r.y - rect.y),
+                                        f64::from(r.width),
+                                        f64::from(r.height),
+                                    ))
+                                })
+                                .collect();
+                            mask_region(&mut cropped, &in_crop);
+                        }
                         store.record_captured_image_with_task(cropped, "Region", task, true);
                     } else {
                         store
@@ -3208,12 +3224,10 @@ impl AppStore {
     }
 
     /// `drawn`: the selection's pixels with the overlay's drawings, used in place of a crop of the screenshot.
-    pub fn record_region_capture(&self, sel: RegionSelection, drawn: Option<RgbaImage>, shape: Option<CaptureRegion>) {
-        // `drawn` is cut to its shape already; a crop made here is not.
+    pub fn record_region_capture(&self, sel: RegionSelection, drawn: Option<RgbaImage>, shapes: Vec<CaptureRegion>) {
+        // `drawn` is cut to its regions already; a crop made here is not.
         let cut = |mut image: RgbaImage| {
-            if let Some(shape) = &shape {
-                mask_region(&mut image, shape);
-            }
+            mask_region(&mut image, &shapes);
             image
         };
         self.region_open.set(false);
@@ -3233,7 +3247,18 @@ impl AppStore {
             cb(desktop_rect);
             return;
         }
-        self.last_region.with(|slot| *slot.borrow_mut() = Some(rect));
+        let regions = if shapes.len() > 1 {
+            shapes
+                .iter()
+                .map(|r| {
+                    let local = r.bounds.to_pixels((rect.width as i32, rect.height as i32));
+                    PixelRect { x: local.x + rect.x, y: local.y + rect.y, ..local }
+                })
+                .collect()
+        } else {
+            vec![rect]
+        };
+        self.last_region.with(|slot| *slot.borrow_mut() = regions);
         let task = self
             .pending_task
             .with(|cell| cell.borrow_mut().take())
