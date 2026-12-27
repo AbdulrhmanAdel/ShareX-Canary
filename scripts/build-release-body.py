@@ -41,9 +41,6 @@ def heading_matches_version(line: str, version: str) -> bool:
     if not ver:
         return False
     escaped = re.escape(ver)
-    # Exact anchor match, e.g. `{#v0.5.1}` or `{#0.5.1}`
-    if re.search(rf"\{{#v?{escaped}\}}(?![0-9A-Za-z._-])", title):
-        return True
     # Heading match: `ShareX 0.5.1`, `[ShareX 0.5.1](...)`, `[v0.5.1](...)`, `v0.5.1`, `0.5.1`
     pattern = re.compile(
         rf"^(?:\[)?(?:ShareX\s+)?v?{escaped}(?:\])?(?=$|[\s(\-\u2013\u2014:])",

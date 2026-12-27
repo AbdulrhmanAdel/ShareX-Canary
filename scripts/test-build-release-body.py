@@ -22,24 +22,24 @@ SAMPLE_CHANGELOG = """# Changelog
 
 - **Upcoming item:** Not released yet.
 
-## [ShareX 0.5.10](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.10) - 2026-12-30 {#v0.5.10}
+## [ShareX 0.5.10](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.10) - 2026-12-30
 
 ### Highlights
 
 - **Tenth patch:** Should never match 0.5.1.
 
-## [ShareX 0.5.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.1) - 2026-12-22 {#v0.5.1}
+## [ShareX 0.5.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.1) - 2026-12-22
 
 ### Highlights
 
 - **Native Shell (NSH) transition:** First NSH Canary release.
 - **Region capture:** High-contrast reticle and window snap.
 
-## [ShareX 0.5.1-rc1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.1-rc1) - 2026-12-21 {#v0.5.1-rc1}
+## [ShareX 0.5.1-rc1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.1-rc1) - 2026-12-21
 
 * Release candidate bullet without a subheading.
 
-## [ShareX 0.4.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.4.1) - 2026-12-20 {#v0.4.1}
+## [ShareX 0.4.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.4.1) - 2026-12-20
 
 > **IMPORTANT NOTICE:** Bridging release.
 
