@@ -105,7 +105,7 @@ struct BlockingSlot<T> {
     waker: Option<Waker>,
 }
 
-pub(crate) struct BlockingTask<T>(Arc<Mutex<BlockingSlot<T>>>);
+pub struct BlockingTask<T>(Arc<Mutex<BlockingSlot<T>>>);
 
 impl<T> Future for BlockingTask<T> {
     type Output = T;
@@ -123,7 +123,7 @@ impl<T> Future for BlockingTask<T> {
     }
 }
 
-pub(crate) fn run_blocking<T: Send + 'static>(
+pub fn run_blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> BlockingTask<T> {
     let slot = Arc::new(Mutex::new(BlockingSlot {
@@ -1065,7 +1065,7 @@ pub fn set_headless_for_tests(enabled: bool) {
     HEADLESS_OVERRIDE.store(enabled, Ordering::Relaxed);
 }
 
-pub(crate) fn is_headless() -> bool {
+pub fn is_headless() -> bool {
     HEADLESS_OVERRIDE.load(Ordering::Relaxed)
         || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
 }

@@ -1641,6 +1641,10 @@ fn region_and_select_region_flow() {
     app.press(&format!("role:button[{}] >> nth=0", tr(m::MainMenuBuilder_Capture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Region))).unwrap();
     app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
+    // Copy sits on the region toolbar; with nothing selected or drawn it does nothing.
+    app.wait_for("id:region-copy").unwrap();
+    app.press_key("control+c").unwrap();
+    assert!(!app.shows(tr(sharex_l10n::image_editor::MainViewModel_ImageCopiedToClipboard)));
     app.press("role:button[Cancel]").unwrap();
     assert!(!app.shows(tr(sc::RegionCaptureWindow_RectangleRegion)));
 
