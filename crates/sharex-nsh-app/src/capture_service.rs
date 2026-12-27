@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 use chrono::Local;
 use image::RgbaImage;
 use sharex_capture::{PixelRect, Screenshot};
+use sharex_core::paths::AppPaths;
 use sharex_history::{History, HistoryItem, HistoryPage, HistoryPageQuery};
 use std::path::PathBuf;
 
@@ -20,39 +21,19 @@ pub(crate) fn history_is_sandboxed() -> bool {
     static SANDBOX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *SANDBOX.get_or_init(|| {
         let args: Vec<_> = std::env::args().skip(1).collect();
-        args_enable_sandbox(&args)
+        AppPaths::app_settings(&args).sandbox
     })
 }
 
-fn args_enable_sandbox(args: &[String]) -> bool {
-    args.iter()
-        .any(|arg| arg.trim_start_matches(['-', '/']).eq_ignore_ascii_case("sandbox"))
-        && sharex_core::paths::AppPaths::detect_startup(args)
-            .paths
-            .sandbox
-}
-
 fn history_db_path_for(args: &[String], data_local_dir: Option<PathBuf>) -> PathBuf {
-    if args_enable_sandbox(args) {
-        return std::env::temp_dir()
-            .join(format!("sharex-canary-sandbox-{}", std::process::id()))
-            .join("History.db");
-    }
-    let base = data_local_dir
-        .or_else(dirs::home_dir)
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("sharex-canary").join("History.db")
+    AppPaths::app_settings_in(args, data_local_dir).history_file()
 }
 
 /// Uses a process-local path in sandbox so diagnostics and settings paths also stay isolated.
 /// Returns ShareX Canary's history SQLite path (`~/.local/share/sharex-canary/History.db`).
 pub fn history_db_path() -> PathBuf {
-    if history_is_sandboxed() {
-        return std::env::temp_dir()
-            .join(format!("sharex-canary-sandbox-{}", std::process::id()))
-            .join("History.db");
-    }
-    history_db_path_for(&[], dirs::data_local_dir())
+    let args = if history_is_sandboxed() { vec!["-sandbox".to_owned()] } else { Vec::new() };
+    history_db_path_for(&args, dirs::data_local_dir())
 }
 
 pub fn query_history_at(
@@ -190,6 +171,15 @@ mod tests {
         assert!(body.contains(&err));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_app_keeps_its_files_in_the_folder_sharexcli_reads() {
+        let local = Some(PathBuf::from("/tmp/sharex-live-data-dir-test"));
+        for args in [Vec::new(), vec!["-portable".to_owned()]] {
+            let shared = AppPaths::app_settings_in(&args, local.clone());
+            assert_eq!(history_db_path_for(&args, local.clone()).parent(), Some(shared.personal_folder.as_path()));
+        }
     }
 
     #[test]

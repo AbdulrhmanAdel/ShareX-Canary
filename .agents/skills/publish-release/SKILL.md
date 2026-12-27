@@ -27,7 +27,7 @@ Run the release sequence in strict order. Write the changelog section (Step 2, u
    - Step 3 stages and commits `CHANGELOG.md` alongside `Cargo.toml` and `Cargo.lock` so the tagged commit always contains the changelog that `.github/workflows/build.yml` embeds in the GitHub Release description.
    - `run-release-sequence.sh` checks `CHANGELOG.md` for `ShareX X.Y.Z` and aborts if missing (pass `--skip-changelog` only for an explicit bypass).
 3. **Step 3 — Build pre-check, version bump, commit, and tag (`bump-version-commit-tag.sh`):**
-   - Run pre-checks (`cargo test --workspace --lib --tests --bins --locked --profile ci` and `cargo check --release -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked` and `python3 scripts/third-party-notices.py --check`, which checks the notices can be written, skip with `--skip-precheck`).
+   - Run pre-checks (`cargo test --workspace --lib --tests --bins --locked --profile ci` and `cargo check --release -p sharex -p sharex-launcher -p sharex-trigger -p sharexcli -p sharex-native-messaging-host --locked` and `python3 scripts/third-party-notices.py --check`, which checks the notices can be written, skip with `--skip-precheck`).
    - Update `[workspace.package] version = "X.Y.Z"` in root `Cargo.toml` and sync `Cargo.lock`.
    - Verify `vX.Y.Z` does not already exist locally or on the push remote.
    - Commit `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md` with `chore(release): vX.Y.Z` (validated against Conventional Commits 1.0.0), push the branch, and create + push annotated tag `vX.Y.Z`.

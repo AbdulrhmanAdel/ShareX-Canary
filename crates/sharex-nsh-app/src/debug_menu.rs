@@ -4,6 +4,7 @@
 use crate::store::AppStore;
 use sharex_core::enums::AfterCaptureTasks;
 use sharex_core::settings::TaskSettings;
+pub(crate) use sharex_core::upload_policy::disabled_upload_message_for as upload_refusal_message;
 use sharex_l10n::{main as m, tr};
 
 /// `Links.Website`.
@@ -98,17 +99,6 @@ pub(crate) fn with_disable_upload_policy_for_test<R>(policy: bool, f: impl FnOnc
     let prev = TEST_DISABLE_UPLOAD_POLICY.with(|c| c.replace(Some(policy)));
     let _reset = Reset(prev);
     f()
-}
-
-/// Refusal message when uploads are disabled: system policy wins, then the user setting (matching GPUI `upload.rs`).
-pub(crate) fn upload_refusal_message(system_disabled: bool, setting_disabled: bool) -> Option<&'static str> {
-    if system_disabled {
-        Some(tr(m::YourSystemAdminDisabledTheUploadFeature))
-    } else if setting_disabled {
-        Some(tr(m::ThisFeatureWillNotWorkWhenDisableUploadOptionIsEnabled))
-    } else {
-        None
-    }
 }
 
 /// Runs GPUI's `test_image_upload(as_file)` through the normal NSH capture/upload task pipeline.

@@ -5915,6 +5915,7 @@ dependencies = [
  "sharex-nsh-app",
  "sharex-session",
  "sharex-uploaders",
+ "sharexcli",
  "winresource",
 ]
 
@@ -6137,6 +6138,9 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "dirs",
+ "gdk4-sys",
+ "gobject-sys",
+ "gtk4-sys",
  "image",
  "log",
  "notify",
@@ -6149,6 +6153,7 @@ dependencies = [
  "sharex-background-remover",
  "sharex-capture",
  "sharex-core",
+ "sharex-ffmpeg",
  "sharex-history",
  "sharex-icons",
  "sharex-image-effects",
@@ -6165,6 +6170,7 @@ dependencies = [
  "sharex-nsh-video-editor",
  "sharex-nsh-video-trimmer",
  "sharex-ocr",
+ "sharex-onnx",
  "sharex-record",
  "sharex-session",
  "sharex-theme",
@@ -6376,6 +6382,7 @@ name = "sharex-onnx"
 version = "0.6.1"
 dependencies = [
  "anyhow",
+ "libloading 0.9.1",
  "ort",
  "sha2",
  "ureq 2.12.1",
@@ -6573,6 +6580,18 @@ dependencies = [
  "sharex-test-support",
  "tiny-skia",
  "wgpu",
+]
+
+[[package]]
+name = "sharexcli"
+version = "0.6.1"
+dependencies = [
+ "env_logger",
+ "log",
+ "serde_json",
+ "sharex-core",
+ "sharex-destination-extensions",
+ "sharex-uploaders",
 ]
 
 [[package]]

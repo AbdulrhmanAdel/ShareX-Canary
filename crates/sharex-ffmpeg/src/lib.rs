@@ -30,7 +30,7 @@ pub use error::{Error, Result};
 pub use filter::FilterGraph;
 pub use frame::{Frame, Packet};
 pub use input::{Input, Kind, Stream};
-pub use load::init;
+pub use load::{init, loaded_version, may_be_available};
 pub use resample::Resampler;
 pub use scale::Scaler;
 

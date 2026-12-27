@@ -2,7 +2,7 @@
 
 `ShareX-Canary` is our friendly bleeding-edge testbed for trying out new ShareX architecture and UX ideas, starting with Native Shell (NSH). It runs alongside `ShareX-GPUI` (on the `rust` branch), which is the GPUI release line where proven changes ship to users.
 
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 ## At a Glance
 
@@ -68,6 +68,10 @@
   - *What changed:* Brings over ShareX-GPUI's toast window: it shows after plain screenshots as well as uploads, follows the placement, size, duration, fade and click settings, shows its buttons on hover (with a built-in Copy file path button while the saved file exists), and never takes keyboard focus. Dragging the file out of the toast is not ported. Hotkeys that cannot be registered are named in the status bar and marked red in the start window instead of opening an error window. Deleting a file on Windows now uses the Recycle Bin.
   - *How it feels:* Each capture is confirmed in the corner with its actions one click away, and a hotkey that another app holds no longer interrupts startup.
 
+- **`sharexcli` command line for scripts and agents** (`crates/sharexcli/`, `extensions/destinations/kovaforge/`, [docs/SHAREXCLI.md](docs/SHAREXCLI.md)):
+  - *What changed:* Added a console program that uploads files, text and stdin and manages destinations and routes, with `--json` output and stable exit codes, plus a bundled KovaForge Docs destination.
+  - *How it feels:* `sharexcli upload notes.md --json` returns a link without opening ShareX.
+
 ### In Review (Open PRs)
 
 - **Opt-in OmaSnap Region Capture on Linux/Hyprland** (`crates/sharex-nsh-app/src/omasnap.rs`, `Task settings -> Capture -> Region capture -> Selection`):
@@ -81,6 +85,10 @@
 - **Audio Editor on Native Shell, with a ringtone finder** (`crates/sharex-audio-editor/`, `crates/sharex-nsh-audio-editor/`, `Tools -> Audio editor`, "Edit audio" in the main window and History; replaces Canary's one-sound trimmer):
   - *What changed:* Brings over ShareX-GPUI's Audio editor. The engine is shared code and the window is rebuilt with NSH; what it shares with the Video editor (transport, ruler, panel controls, dialogs) is `crates/sharex-nsh-media-ui/`. Only Canary has **Find ringtone**: it looks for the part that repeats best, puts both ends at quiet places, offers up to three parts, plays them as a loop and saves an iPhone ringtone (M4R) of at most 30 or 40 seconds. `sharex ringtone <file>` does the same without a window. Recordings need a microphone or system sound as in the screen recorder.
   - *How it feels:* Tracks, clips, effects, recording and export work as in `ShareX-GPUI`. A song becomes a ringtone in a few clicks, and it says plainly when no clean loop was found.
+
+- **Build details in About** (`crates/sharex-nsh-app/src/about_details.rs`, `components.rs`, `build.rs`):
+  - *What changed:* About lists the NSH build, the main libraries (with the FFmpeg and ONNX Runtime versions actually loaded), this system, and every crate built into this binary for this platform, generated at build time. **Copy details** copies a plain-text summary with no user, host or folder names.
+  - *How it feels:* One click gives everything a bug report needs.
 
 ## Native Shell Fork Enhancements (`ShareX/nsh`)
 

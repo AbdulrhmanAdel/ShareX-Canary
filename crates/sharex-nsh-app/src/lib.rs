@@ -3,7 +3,9 @@
 //! Pure-Rust NSH root (`nsh.json` `"root": "App"`). Components run once; reactive bindings update
 //! only the nodes whose signals changed.
 
+mod about_details;
 mod about_window;
+mod components;
 mod audio_editor;
 pub mod cli_dispatch;
 mod capture_service;
@@ -62,11 +64,6 @@ mod shell;
 mod store;
 mod store_settings;
 pub use store_settings::set_headless_for_tests;
-
-/// Refusal message when uploads are disabled by `SystemOptions.DisableUpload` policy or user setting (policy wins).
-pub fn disabled_upload_message_for(system_disabled: bool, setting_disabled: bool) -> Option<&'static str> {
-    debug_menu::upload_refusal_message(system_disabled, setting_disabled)
-}
 mod tool_background_remover;
 mod tool_clipboard_viewer;
 mod tool_color_picker;
@@ -128,6 +125,7 @@ pub fn App() -> impl IntoElement {
     if !headless {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let startup = sharex_core::paths::AppPaths::detect_startup(&args);
+        about_window::set_portable(startup.paths.portable);
         debug_menu::configure_debug_log_file(&startup.paths);
         updater_service::confirm_running_slot_healthy();
     }

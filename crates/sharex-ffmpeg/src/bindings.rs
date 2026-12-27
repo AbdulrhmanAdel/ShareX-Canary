@@ -2470,6 +2470,7 @@ pub struct AVCodecInternal {
 crate::load::functions! {
   "avutil-61" avutil {
     fn avutil_version() -> c_uint;
+    fn av_version_info() -> *const c_char;
     fn av_strerror(errnum: c_int, errbuf: *mut c_char, errbuf_size: usize) -> c_int;
     fn av_malloc(size: usize) -> *mut c_void;
     fn av_log_set_level(level: c_int);

@@ -80,6 +80,7 @@ cargo test --workspace --locked
 Additional helper binaries in the workspace:
 
 - `sharex-trigger` (`cargo build --locked -p sharex-trigger`): lightweight IPC hotkey trigger client for compositor shortcuts (Wayland/Hyprland/X11/macOS).
+- `sharexcli` (`cargo build --locked -p sharexcli`): command line uploads for scripts and agents, with JSON output and stable exit codes. See [docs/SHAREXCLI.md](docs/SHAREXCLI.md).
 - `sharex-native-messaging-host` (`cargo build --locked -p sharex-native-messaging-host`): browser extension native messaging host for Chrome and Firefox.
 
 Use `-portable` or `-sandbox` while developing so you do not overwrite your personal ShareX configuration.

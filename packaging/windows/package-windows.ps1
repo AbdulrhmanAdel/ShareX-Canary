@@ -39,7 +39,7 @@ if (-not $Version) {
 $targetTriple = if ($Arch -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
 if (-not $PrebuiltDir) {
     Write-Host "Building ShareX $Version for $targetTriple (profile=dist)..."
-    & cargo build --manifest-path $cargoTomlPath --profile dist --target $targetTriple -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
+    & cargo build --manifest-path $cargoTomlPath --profile dist --target $targetTriple -p sharex -p sharex-launcher -p sharex-trigger -p sharexcli -p sharex-native-messaging-host --locked
     if ($LASTEXITCODE -ne 0) {
         throw "cargo build failed with exit code $LASTEXITCODE"
     }
@@ -47,7 +47,7 @@ if (-not $PrebuiltDir) {
 }
 
 $resolvedPrebuilt = (Resolve-Path $PrebuiltDir).Path
-foreach ($requiredExe in @("sharex.exe", "sharex-launcher.exe", "sharex-trigger.exe", "sharex-native-messaging-host.exe")) {
+foreach ($requiredExe in @("sharex.exe", "sharex-launcher.exe", "sharex-trigger.exe", "sharexcli.exe", "sharex-native-messaging-host.exe")) {
     $exePath = Join-Path $resolvedPrebuilt $requiredExe
     if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
         throw "Missing prebuilt Windows binary: $exePath"
@@ -98,6 +98,7 @@ New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 try {
     Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharex.exe") -Destination (Join-Path $stageDir "sharex.exe") -Force
     Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharex-trigger.exe") -Destination (Join-Path $stageDir "sharex-trigger.exe") -Force
+    Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharexcli.exe") -Destination (Join-Path $stageDir "sharexcli.exe") -Force
     Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharex-native-messaging-host.exe") -Destination (Join-Path $stageDir "sharex-native-messaging-host.exe") -Force
     # FFmpeg for recording and the video tools, put in the prebuilt folder by the release workflow (its licence comes
     # with the Licenses folder). A local package without it records with the FFmpeg the user sets up.
@@ -157,7 +158,7 @@ try {
     New-Item -ItemType Directory -Path $portableStage -Force | Out-Null
     Copy-Item -LiteralPath $stageDir -Destination (Join-Path $portableStage "app") -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharex-launcher.exe") -Destination (Join-Path $portableStage "sharex.exe") -Force
-    foreach ($file in @("sharex-trigger.exe", "sharex-native-messaging-host.exe", "host-manifest-chrome.json", "host-manifest-firefox.json", "ShareX_File_Icon.ico", "LICENSE.txt")) {
+    foreach ($file in @("sharex-trigger.exe", "sharexcli.exe", "sharex-native-messaging-host.exe", "host-manifest-chrome.json", "host-manifest-firefox.json", "ShareX_File_Icon.ico", "LICENSE.txt")) {
         Copy-Item -LiteralPath (Join-Path $stageDir $file) -Destination (Join-Path $portableStage $file) -Force
     }
     New-Item -ItemType File -Path (Join-Path $portableStage "Portable") -Force | Out-Null
